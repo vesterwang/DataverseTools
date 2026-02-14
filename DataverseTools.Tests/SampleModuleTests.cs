@@ -24,6 +24,7 @@ public class SampleModuleTests
 
             Assert.Contains("Get-WhoAmI", commandNames);
             Assert.Contains("Import-AccountsFromCsv", commandNames);
+            Assert.Contains("Import-AccountsFromExcel", commandNames);
         }
         finally
         {

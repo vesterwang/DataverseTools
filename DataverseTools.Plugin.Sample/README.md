@@ -16,6 +16,7 @@ The command made available by this plugin is:
 
 - `Get-WhoAmI`
 - `Import-AccountsFromCsv`
+- `Import-AccountsFromExcel`
 
 ## CSV import demo
 
@@ -60,3 +61,23 @@ name,accountnumber,telephone1,emailaddress1,websiteurl,description
 Contoso Ltd,AC-1001,+1 555-0100,ops@contoso.com,https://contoso.com,Imported from CSV demo
 Fabrikam Inc,AC-1002,+1 555-0101,hello@fabrikam.com,https://fabrikam.com,Imported from CSV demo
 ```
+
+## Excel import demo (OpenXML)
+
+`Import-AccountsFromExcel` imports from `.xlsx` using OpenXML parser classes in `DataverseTools.Core.Excel`.
+
+Usage:
+
+```text
+Import-AccountsFromExcel -Path .\data\accounts.xlsx
+Import-AccountsFromExcel -Path .\data\accounts.xlsx -SheetName Accounts -StartRowNumber 2
+Import-AccountsFromExcel -Path .\data\accounts.xlsx -SheetName Accounts -StartRowNumber 3 -HasHeader false
+```
+
+Arguments:
+
+- `-SheetName` (optional): worksheet name. If omitted, first worksheet is used.
+- `-StartRowNumber` (optional): 1-based row number where parsing starts. Default is `1`.
+- `-HasHeader` (optional): defaults to `true`.
+
+Shared string cells are resolved through `SharedStringTablePart` automatically.

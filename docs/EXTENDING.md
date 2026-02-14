@@ -108,6 +108,21 @@ Inherited commands now receive `serviceClient` in base hooks, so they can query 
 - `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
 - `ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)`
 
+## Excel import command base
+
+For `.xlsx` imports, inherit `DataverseTools.Core.Excel.DataverseExcelImportCommandBase`.
+
+The base class handles:
+
+- `-Path`, `-SheetName`, `-StartRowNumber`, `-HasHeader` argument parsing
+- OpenXML workbook/sheet reading
+- shared string resolution (`SharedStringTablePart`)
+- import loop + create calls
+
+Implement row mapping in:
+
+- `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
+
 ## Early-bound inspection
 
 `context.EarlyBoundInspector.GetContextTypes(activeEnvironment)` returns `OrganizationServiceContext` implementations from configured assembly.
