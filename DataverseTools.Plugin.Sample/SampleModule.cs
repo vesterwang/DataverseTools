@@ -10,6 +10,7 @@ public sealed class SampleModule : IToolModule
     {
         yield return new GetWhoAmICommand();
         yield return new ImportAccountsFromCsvCommand();
+        yield return new ImportAccountsFromExcelCommand();
     }
 
     private sealed class GetWhoAmICommand : IToolCommand
