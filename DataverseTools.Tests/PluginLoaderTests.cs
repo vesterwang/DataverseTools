@@ -1,5 +1,4 @@
 using DataverseTools.Core.Runtime;
-using DataverseTools.Plugin.Sample;
 
 namespace DataverseTools.Tests;
 
@@ -22,7 +21,8 @@ public class PluginLoaderTests
 
         try
         {
-            var sourceAssemblyPath = typeof(SampleModule).Assembly.Location;
+            var sourceAssemblyPath = Path.Combine(AppContext.BaseDirectory, "DataverseTools.Plugin.Sample.dll");
+            Assert.True(File.Exists(sourceAssemblyPath), $"Sample plugin assembly not found: {sourceAssemblyPath}");
             var destinationAssemblyPath = Path.Combine(tempDirectory, Path.GetFileName(sourceAssemblyPath));
             File.Copy(sourceAssemblyPath, destinationAssemblyPath, overwrite: true);
 
@@ -30,7 +30,7 @@ public class PluginLoaderTests
             var modules = PluginLoader.LoadModules(tempDirectory, output).ToArray();
 
             Assert.NotEmpty(modules);
-            Assert.Contains(modules, module => module.GetType().Name == nameof(SampleModule));
+            Assert.Contains(modules, module => module.GetType().Name == "SampleModule");
         }
         finally
         {
