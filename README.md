@@ -29,6 +29,51 @@ dotnet build DataverseTools.sln
 dotnet run --project DataverseTools.Cli
 ```
 
+## Run and Debug in VS Code
+
+### Run from terminal
+
+Use the integrated terminal in VS Code:
+
+```powershell
+dotnet build DataverseTools.sln
+dotnet run --project DataverseTools.Cli
+```
+
+### Debug with F5
+
+This repo includes preconfigured debug settings in `.vscode/launch.json` and `.vscode/tasks.json`.
+
+1. Open **Run and Debug** (`Ctrl+Shift+D`).
+2. Choose one launch profile:
+	- `DataverseTools CLI (Interactive)`
+	- `DataverseTools CLI (Connect-Environment)`
+	- `DataverseTools CLI (Prompt Command)`
+3. Press `F5`.
+
+When you press `F5`, VS Code runs the pre-launch build task first:
+
+```text
+dotnet build DataverseTools.sln
+```
+
+### Recommended breakpoints
+
+- Connection/auth flow: `DataverseTools.Core/Dataverse/DataverseConnectionFactory.cs`
+- Command parsing/execution: `DataverseTools.Core/Runtime/CommandRuntime.cs`
+- Built-in command behaviors (connect, generate, renew): `DataverseTools.Core/Commands/BuiltInModule.cs`
+
+### Debugging command examples
+
+Interactive session commands:
+
+```text
+Use-Environment -Name dev
+Connect-Environment
+Generate-EarlyBoundClasses -Out .\generated\EarlyBound.cs -Namespace Contoso.Model -ServiceContextName ContosoContext -EntityNamesFilter account,contact -GenerateGlobalOptionSets -Force
+Renew-EarlyBoundClasses
+```
+
 3. Add an environment:
 
 ```text
