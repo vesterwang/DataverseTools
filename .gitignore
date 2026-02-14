@@ -1,0 +1,11 @@
+bin/
+obj/
+.vscode/
+plugins/
+*.user
+*.suo
+*.pfx
+*.snk
+*.log
+dataverse.tools.json
+generated/

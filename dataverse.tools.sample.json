@@ -1,0 +1,18 @@
+{
+  "environments": [
+    {
+      "name": "dev",
+      "url": "https://org-dev.crm.dynamics.com",
+      "connectionString": "AuthType=ClientSecret;Url=https://org-dev.crm.dynamics.com;ClientId=YOUR_APP_ID;ClientSecret=YOUR_SECRET;TenantId=YOUR_TENANT_ID",
+      "earlyBoundAssemblyPath": "D:\\Models\\DataverseEarlyBound.dll",
+      "earlyBoundNamespace": "Contoso.Dataverse.Model"
+    },
+    {
+      "name": "test",
+      "url": "https://org-test.crm.dynamics.com",
+      "authType": "OAuth",
+      "clientId": "YOUR_APP_ID",
+      "tenantId": "YOUR_TENANT_ID"
+    }
+  ]
+}

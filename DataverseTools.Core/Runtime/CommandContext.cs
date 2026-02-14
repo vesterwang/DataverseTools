@@ -1,0 +1,58 @@
+using DataverseTools.Core.Abstractions;
+using DataverseTools.Core.Configuration;
+using DataverseTools.Core.Dataverse;
+using Microsoft.PowerPlatform.Dataverse.Client;
+
+namespace DataverseTools.Core.Runtime;
+
+public sealed class CommandContext(
+    EnvironmentSession session,
+    ToolsConfiguration configuration,
+    IConfigurationStore configurationStore,
+    IConnectionFactory connectionFactory,
+    EarlyBoundInspector earlyBoundInspector,
+    TextWriter output)
+{
+    private ServiceClient? connection;
+    internal IReadOnlyCollection<IToolCommand> Commands { get; set; } = [];
+
+    public EnvironmentSession Session { get; } = session;
+    public ToolsConfiguration Configuration { get; } = configuration;
+    public IConfigurationStore ConfigurationStore { get; } = configurationStore;
+    public EarlyBoundInspector EarlyBoundInspector { get; } = earlyBoundInspector;
+    public TextWriter Output { get; } = output;
+
+    public EnvironmentDefinition? GetActiveEnvironment()
+    {
+        if (string.IsNullOrWhiteSpace(Session.ActiveEnvironmentName))
+        {
+            return null;
+        }
+
+        return Configuration.Environments.FirstOrDefault(env =>
+            env.Name.Equals(Session.ActiveEnvironmentName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public async Task<ServiceClient> GetOrCreateConnectionAsync(CancellationToken cancellationToken)
+    {
+        connection ??= await connectionFactory.ConnectAsync(GetRequiredActiveEnvironment(), cancellationToken);
+        return connection;
+    }
+
+    public EnvironmentDefinition GetRequiredActiveEnvironment()
+    {
+        var environment = GetActiveEnvironment();
+        if (environment is null)
+        {
+            throw new InvalidOperationException("No active environment selected. Use Use-Environment -Name <environmentName>.");
+        }
+
+        return environment;
+    }
+
+    public void InvalidateConnection()
+    {
+        connection?.Dispose();
+        connection = null;
+    }
+}

@@ -1,0 +1,139 @@
+# DataverseTools
+
+Open source, PowerShell-style CLI for Dynamics 365 / Dataverse administrators.
+
+## Goals
+
+- **Multiple environments**: store and switch between DEV/TEST/PROD definitions.
+- **Early-bound support**: attach generated early-bound assemblies and discover context types.
+- **PowerShell style commands**: `Verb-Noun` syntax with `-Parameter value` arguments.
+- **Easy extension model**: add new tools via plugin assemblies.
+
+## Projects
+
+- `DataverseTools.Cli` - interactive shell + command runner.
+- `DataverseTools.Core` - runtime, config, Dataverse connectivity, built-in commands.
+- `DataverseTools.Plugin.Sample` - sample external plugin (`Get-WhoAmI`).
+
+## Quick Start
+
+1. Build:
+
+```powershell
+dotnet build DataverseTools.sln
+```
+
+2. Run shell:
+
+```powershell
+dotnet run --project DataverseTools.Cli
+```
+
+3. Add an environment:
+
+```text
+Add-Environment -Name dev -Url https://org.crm.dynamics.com -ConnectionString "AuthType=ClientSecret;Url=https://org.crm.dynamics.com;ClientId=...;ClientSecret=...;TenantId=..."
+```
+
+4. Set active environment and connect:
+
+```text
+Use-Environment -Name dev
+Connect-Environment
+```
+
+5. Check early-bound registration:
+
+```text
+Get-EarlyBoundInfo
+```
+
+6. Generate/Renew early-bound classes with CrmSvcUtil:
+
+```text
+Generate-EarlyBoundClasses -Out .\generated\EarlyBound.cs -Namespace Contoso.Dataverse.Model -ServiceContextName ContosoContext -Force
+```
+
+After a successful generation, arguments are saved to the active environment profile so admins can renew with:
+
+```text
+Renew-EarlyBoundClasses
+```
+
+Use `Get-Command` to list all built-in + plugin commands.
+
+## Troubleshooting Connection Issues
+
+- Keep the full `-ConnectionString` value inside quotes.
+- Avoid leading spaces before keys (for example use `RedirectUri=...`, not ` RedirectUri=...`).
+- For `AuthType=OAuth`, include a complete auth set (`ClientId/AppId`, `RedirectUri`, and either `Username+Password` or modern app auth).
+- For interactive popup auth, use loopback redirect URI: `http://localhost`.
+- If connection fails, `Connect-Environment` now prints SDK error details and missing-field hints.
+
+Example OAuth connection string:
+
+```text
+AuthType=OAuth;Url=https://org.crm.dynamics.com;Username=user@tenant.com;Password=***;AppId=YOUR_APP_ID;RedirectUri=app://58145B91-0C36-4500-8554-080854F2AC97;LoginPrompt=Auto
+```
+
+Popup login (no password saved):
+
+```text
+AuthType=OAuth;Url=https://org.crm.dynamics.com;AppId=YOUR_APP_ID;RedirectUri=http://localhost;LoginPrompt=Always
+```
+
+If `AuthType=OAuth` is used without `Password`, `ClientSecret`, or certificate thumbprint, DataverseTools now forces interactive popup login automatically.
+
+Recommended app auth (client secret):
+
+```text
+AuthType=ClientSecret;Url=https://org.crm.dynamics.com;ClientId=<app-id>;ClientSecret=<secret>;TenantId=<tenant-id>
+```
+
+## Configuration
+
+The CLI creates `dataverse.tools.json` in the current working directory. A starter config is included in `dataverse.tools.sample.json`.
+
+## Plugin Model
+
+Drop plugin DLLs into `plugins` under the current working directory. Any type implementing `IToolModule` is auto-loaded.
+
+See `docs/EXTENDING.md` and `DataverseTools.Plugin.Sample`.
+
+## CrmSvcUtil Command
+
+`Generate-EarlyBoundClasses` runs `CrmSvcUtil.exe` against the active environment.
+
+The command saves the last successful argument set (`OutputFile`, `ToolPath`, `Namespace`, `ServiceContextName`, `EntityNamesFilter`) for the active environment in `dataverse.tools.json`.
+
+Parameters:
+
+- `-Out` (required): output `.cs` file path (CrmSvcUtil-style).
+- `-ToolPath` (optional): full path to `CrmSvcUtil.exe`.
+- `-Namespace` (optional): generated namespace.
+- `-ServiceContextName` (optional): service context class name.
+- `-EntityNamesFilter` (optional): comma-separated entity logical names.
+- `-GenerateGlobalOptionSets` (optional): include global option set classes.
+- `-Force` (optional): overwrite existing output file.
+
+Example with explicit tool path:
+
+```text
+Generate-EarlyBoundClasses -ToolPath "C:\Tools\CrmSdk\CrmSvcUtil.exe" -Out .\generated\EarlyBound.cs -Namespace Contoso.Dataverse.Model -ServiceContextName ContosoContext -EntityNamesFilter account,contact -GenerateGlobalOptionSets -Force
+```
+
+If `-ToolPath` is not supplied, DataverseTools tries these locations in order:
+
+- `CRM_SVC_UTIL_PATH` environment variable
+- `./CrmSvcUtil.exe` and `./tools/CrmSvcUtil.exe`
+- common Dynamics SDK install folders under Program Files
+- NuGet global packages (`microsoft.crmsdk.coretools`)
+
+## Security Notes
+
+- Prefer certificate or secret providers for production credentials.
+- Avoid committing real secrets in `dataverse.tools.json`.
+
+## License
+
+MIT

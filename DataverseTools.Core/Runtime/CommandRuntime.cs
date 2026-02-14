@@ -1,0 +1,164 @@
+using DataverseTools.Core.Configuration;
+using DataverseTools.Core.Dataverse;
+
+namespace DataverseTools.Core.Runtime;
+
+public sealed class CommandRuntime
+{
+    private static readonly HashSet<string> NonTargetingCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Get-Command",
+        "Get-Environment",
+        "Add-Environment",
+        "Use-Environment"
+    };
+
+    private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CommandContext context;
+
+    public CommandRuntime(
+        EnvironmentSession session,
+        ToolsConfiguration configuration,
+        IConfigurationStore configurationStore,
+        IConnectionFactory connectionFactory,
+        EarlyBoundInspector earlyBoundInspector,
+        TextWriter output)
+    {
+        context = new CommandContext(
+            session,
+            configuration,
+            configurationStore,
+            connectionFactory,
+            earlyBoundInspector,
+            output);
+    }
+
+    public IReadOnlyCollection<IToolCommand> RegisteredCommands => commands.Values;
+
+    public void RegisterModule(IToolModule module)
+    {
+        foreach (var command in module.GetCommands())
+        {
+            commands[command.Name] = command;
+        }
+
+        context.Commands = commands.Values.ToArray();
+    }
+
+    public async Task<int> ExecuteAsync(string commandLine, CancellationToken cancellationToken)
+    {
+        var parseResult = Parse(commandLine);
+        if (parseResult is null)
+        {
+            return 0;
+        }
+
+        if (!commands.TryGetValue(parseResult.Value.commandName, out var command))
+        {
+            await context.Output.WriteLineAsync($"Unknown command '{parseResult.Value.commandName}'. Run Get-Command to list available commands.");
+            return 1;
+        }
+
+        try
+        {
+            await WriteTargetEnvironmentAsync(command.Name);
+            return await command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            await context.Output.WriteLineAsync($"Command failed: {exception.Message}");
+            return 1;
+        }
+    }
+
+    private async Task WriteTargetEnvironmentAsync(string commandName)
+    {
+        if (NonTargetingCommands.Contains(commandName))
+        {
+            return;
+        }
+
+        var environment = context.GetActiveEnvironment();
+        if (environment is null)
+        {
+            await context.Output.WriteLineAsync("Target environment: <not selected>");
+            return;
+        }
+
+        await context.Output.WriteLineAsync($"Target environment: {environment.Name} ({environment.Url})");
+    }
+
+    private static (string commandName, Dictionary<string, string> arguments)? Parse(string commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine))
+        {
+            return null;
+        }
+
+        var tokens = Tokenize(commandLine);
+        if (tokens.Count == 0)
+        {
+            return null;
+        }
+
+        var commandName = tokens[0];
+        var arguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var tokenIndex = 1; tokenIndex < tokens.Count; tokenIndex++)
+        {
+            var token = tokens[tokenIndex];
+            if (!token.StartsWith('-'))
+            {
+                continue;
+            }
+
+            var key = token.TrimStart('-');
+            var value = "true";
+            if (tokenIndex + 1 < tokens.Count && !tokens[tokenIndex + 1].StartsWith('-'))
+            {
+                value = tokens[tokenIndex + 1];
+                tokenIndex++;
+            }
+
+            arguments[key] = value;
+        }
+
+        return (commandName, arguments);
+    }
+
+    private static List<string> Tokenize(string commandLine)
+    {
+        var result = new List<string>();
+        var current = new List<char>();
+        var inQuotes = false;
+
+        foreach (var character in commandLine)
+        {
+            if (character == '"')
+            {
+                inQuotes = !inQuotes;
+                continue;
+            }
+
+            if (char.IsWhiteSpace(character) && !inQuotes)
+            {
+                if (current.Count > 0)
+                {
+                    result.Add(new string(current.ToArray()));
+                    current.Clear();
+                }
+
+                continue;
+            }
+
+            current.Add(character);
+        }
+
+        if (current.Count > 0)
+        {
+            result.Add(new string(current.ToArray()));
+        }
+
+        return result;
+    }
+}
