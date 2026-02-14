@@ -10,4 +10,13 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <PluginDropPath>$(MSBuildProjectDirectory)\..\plugins</PluginDropPath>
+  </PropertyGroup>
+
+  <Target Name="CopyPluginToPluginsFolder" AfterTargets="Build">
+    <MakeDir Directories="$(PluginDropPath)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginDropPath)" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

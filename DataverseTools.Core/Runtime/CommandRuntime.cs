@@ -15,6 +15,7 @@ public sealed class CommandRuntime
 
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
     private readonly CommandContext context;
+    private readonly HashSet<string> disabledCommands;
 
     public CommandRuntime(
         EnvironmentSession session,
@@ -31,6 +32,10 @@ public sealed class CommandRuntime
             connectionFactory,
             earlyBoundInspector,
             output);
+
+        disabledCommands = new HashSet<string>(configuration.DisabledCommands, StringComparer.OrdinalIgnoreCase);
+        context.UnregisterCommandHandler = TryUnregisterCommand;
+        context.IsCommandRegisteredHandler = IsCommandRegistered;
     }
 
     public IReadOnlyCollection<IToolCommand> RegisteredCommands => commands.Values;
@@ -39,10 +44,31 @@ public sealed class CommandRuntime
     {
         foreach (var command in module.GetCommands())
         {
+            if (disabledCommands.Contains(command.Name))
+            {
+                continue;
+            }
+
             commands[command.Name] = command;
         }
 
         context.Commands = commands.Values.ToArray();
+    }
+
+    private bool TryUnregisterCommand(string commandName)
+    {
+        var removed = commands.Remove(commandName);
+        if (removed)
+        {
+            context.Commands = commands.Values.ToArray();
+        }
+
+        return removed;
+    }
+
+    private bool IsCommandRegistered(string commandName)
+    {
+        return commands.ContainsKey(commandName);
     }
 
     public async Task<int> ExecuteAsync(string commandLine, CancellationToken cancellationToken)
