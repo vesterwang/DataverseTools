@@ -1,4 +1,5 @@
 using DataverseTools.Core.Runtime;
+using DataverseTools.Plugin.Sample.Commands;
 using Microsoft.Crm.Sdk.Messages;
 
 namespace DataverseTools.Plugin.Sample;
@@ -8,6 +9,7 @@ public sealed class SampleModule : IToolModule
     public IEnumerable<IToolCommand> GetCommands()
     {
         yield return new GetWhoAmICommand();
+        yield return new ImportAccountsFromCsvCommand();
     }
 
     private sealed class GetWhoAmICommand : IToolCommand

@@ -18,6 +18,7 @@ public sealed class CustomModule : IToolModule
     {
         public string Name => "Get-Hello";
         public string Description => "Example command.";
+        public string Category => "Plugin";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -27,6 +28,8 @@ public sealed class CustomModule : IToolModule
     }
 }
 ```
+
+Category controls where the command appears in `Get-Command` output. If omitted, commands default to `General`.
 
 ## New plugin project example
 
@@ -85,6 +88,25 @@ Build and copy the plugin DLL to `plugins` folder, then run `Get-Command -Catego
 ## Dataverse access inside command
 
 Use `await context.GetOrCreateConnectionAsync(cancellationToken)`.
+
+## CSV import command base
+
+For CSV-to-Dataverse import commands, inherit `DataverseTools.Core.Csv.DataverseCsvImportCommandBase`.
+
+The base class handles:
+
+- `-Path`, `-Delimiter`, `-HasHeader` argument parsing
+- CSV file parsing/loading
+- Import loop + create calls
+- success/failure summary output
+
+Your command only needs to implement mapping logic in `MapRowToEntityAsync(...)` (and optional validation in `ValidateDocumentAsync(...)`).
+
+Inherited commands now receive `serviceClient` in base hooks, so they can query Dataverse during import (for example, check if an account already exists before create):
+
+- `ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)`
+- `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
+- `ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)`
 
 ## Early-bound inspection
 
