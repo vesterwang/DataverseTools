@@ -8,9 +8,20 @@ namespace DataverseTools.Core.Commands;
 
 public sealed class BuiltInModule : IToolModule
 {
+    private static readonly HashSet<string> ProtectedCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Get-Command",
+        "List-Command",
+        "Query-Command",
+        "Delete-Command"
+    };
+
     public IEnumerable<IToolCommand> GetCommands()
     {
         yield return new GetCommandCommand();
+        yield return new ListCommandCommand();
+        yield return new QueryCommandCommand();
+        yield return new DeleteCommandCommand();
         yield return new GetEnvironmentCommand();
         yield return new AddEnvironmentCommand();
         yield return new UseEnvironmentCommand();
@@ -24,12 +35,52 @@ public sealed class BuiltInModule : IToolModule
     {
         public string Name => "Get-Command";
         public string Description => "Lists all available commands.";
+        public string Category => "Core";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
-            foreach (var command in context.Commands.OrderBy(command => command.Name, StringComparer.OrdinalIgnoreCase))
+            var categoryFilter = arguments.TryGetValue("Category", out var requestedCategory)
+                ? requestedCategory
+                : null;
+
+            var filteredCommands = string.IsNullOrWhiteSpace(categoryFilter)
+                ? context.Commands
+                : context.Commands.Where(command =>
+                    command.Category.Equals(categoryFilter, StringComparison.OrdinalIgnoreCase));
+
+            var groupedCommands = filteredCommands
+                .OrderBy(command => command.Category, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(command => command.Name, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(command => command.Category, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (groupedCommands.Length == 0)
             {
-                await context.Output.WriteLineAsync($"{command.Name} - {command.Description}");
+                await context.Output.WriteLineAsync($"No commands found for category '{categoryFilter}'.");
+                return 0;
+            }
+
+            var nameColumnWidth = Math.Max(
+                "Command".Length,
+                groupedCommands
+                    .SelectMany(group => group)
+                    .Select(command => command.Name.Length)
+                    .DefaultIfEmpty(0)
+                    .Max());
+
+            var totalCommands = groupedCommands.Sum(group => group.Count());
+            await context.Output.WriteLineAsync($"Commands: {totalCommands}");
+            await context.Output.WriteLineAsync();
+
+            foreach (var group in groupedCommands)
+            {
+                await context.Output.WriteLineAsync($"[{group.Key}] ({group.Count()})");
+                foreach (var command in group)
+                {
+                    await context.Output.WriteLineAsync($"{command.Name.PadRight(nameColumnWidth)}  {command.Description}");
+                }
+
+                await context.Output.WriteLineAsync();
             }
 
             return 0;
@@ -40,6 +91,7 @@ public sealed class BuiltInModule : IToolModule
     {
         public string Name => "Get-Environment";
         public string Description => "Lists configured Dataverse environments.";
+        public string Category => "Environment";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -61,10 +113,151 @@ public sealed class BuiltInModule : IToolModule
         }
     }
 
+    private sealed class ListCommandCommand : IToolCommand
+    {
+        public string Name => "List-Command";
+        public string Description => "Lists active and disabled commands.";
+        public string Category => "Core";
+
+        public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            await context.Output.WriteLineAsync("Active commands:");
+            var groupedCommands = context.Commands
+                .OrderBy(command => command.Category, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(command => command.Name, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(command => command.Category, StringComparer.OrdinalIgnoreCase);
+
+            var nameColumnWidth = Math.Max(
+                "Command".Length,
+                context.Commands
+                    .Select(command => command.Name.Length)
+                    .DefaultIfEmpty(0)
+                    .Max());
+
+            foreach (var group in groupedCommands)
+            {
+                await context.Output.WriteLineAsync($"[{group.Key}] ({group.Count()})");
+                foreach (var command in group)
+                {
+                    await context.Output.WriteLineAsync($"- {command.Name.PadRight(nameColumnWidth)}  Active");
+                }
+
+                await context.Output.WriteLineAsync();
+            }
+
+            if (context.Configuration.DisabledCommands.Count == 0)
+            {
+                await context.Output.WriteLineAsync("Disabled commands: <none>");
+                return 0;
+            }
+
+            await context.Output.WriteLineAsync("Disabled commands:");
+            foreach (var commandName in context.Configuration.DisabledCommands.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
+            {
+                await context.Output.WriteLineAsync($"- {commandName.PadRight(nameColumnWidth)}  Disabled");
+            }
+
+            return 0;
+        }
+    }
+
+    private sealed class QueryCommandCommand : IToolCommand
+    {
+        public string Name => "Query-Command";
+        public string Description => "Queries command names by keyword.";
+        public string Category => "Core";
+
+        public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            if (!arguments.TryGetValue("Name", out var query) || string.IsNullOrWhiteSpace(query))
+            {
+                await context.Output.WriteLineAsync("Usage: Query-Command -Name <text>");
+                return 1;
+            }
+
+            var activeMatches = context.Commands
+                .Where(command => command.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(command => command.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            var disabledMatches = context.Configuration.DisabledCommands
+                .Where(commandName => commandName.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(commandName => commandName, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (activeMatches.Length == 0 && disabledMatches.Length == 0)
+            {
+                await context.Output.WriteLineAsync($"No commands matched '{query}'.");
+                return 0;
+            }
+
+            if (activeMatches.Length > 0)
+            {
+                await context.Output.WriteLineAsync("Active matches:");
+                foreach (var command in activeMatches)
+                {
+                    await context.Output.WriteLineAsync($"- {command.Name} [{command.Category}]: {command.Description}");
+                }
+            }
+
+            if (disabledMatches.Length > 0)
+            {
+                await context.Output.WriteLineAsync("Disabled matches:");
+                foreach (var commandName in disabledMatches)
+                {
+                    await context.Output.WriteLineAsync($"- {commandName}");
+                }
+            }
+
+            return 0;
+        }
+    }
+
+    private sealed class DeleteCommandCommand : IToolCommand
+    {
+        public string Name => "Delete-Command";
+        public string Description => "Disables a command so it is removed from active command list.";
+        public string Category => "Core";
+
+        public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            if (!arguments.TryGetValue("Name", out var commandName) || string.IsNullOrWhiteSpace(commandName))
+            {
+                await context.Output.WriteLineAsync("Usage: Delete-Command -Name <Verb-Noun>");
+                return 1;
+            }
+
+            if (ProtectedCommands.Contains(commandName))
+            {
+                await context.Output.WriteLineAsync($"Command '{commandName}' is protected and cannot be deleted.");
+                return 1;
+            }
+
+            if (context.Configuration.DisabledCommands.Any(name => name.Equals(commandName, StringComparison.OrdinalIgnoreCase)))
+            {
+                await context.Output.WriteLineAsync($"Command '{commandName}' is already disabled.");
+                return 0;
+            }
+
+            if (!context.IsCommandRegistered(commandName))
+            {
+                await context.Output.WriteLineAsync($"Command '{commandName}' was not found in active commands.");
+                return 1;
+            }
+
+            context.Configuration.DisabledCommands.Add(commandName);
+            context.TryUnregisterCommand(commandName);
+            await context.ConfigurationStore.SaveAsync(context.Configuration, cancellationToken);
+            await context.Output.WriteLineAsync($"Command '{commandName}' disabled.");
+            return 0;
+        }
+    }
+
     private sealed class AddEnvironmentCommand : IToolCommand
     {
         public string Name => "Add-Environment";
         public string Description => "Adds or updates an environment in local configuration.";
+        public string Category => "Environment";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -126,7 +319,8 @@ public sealed class BuiltInModule : IToolModule
     private sealed class UseEnvironmentCommand : IToolCommand
     {
         public string Name => "Use-Environment";
-        public string Description => "Sets active environment for the current session.";
+        public string Description => "Sets active environment and saves it as default.";
+        public string Category => "Environment";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -144,6 +338,8 @@ public sealed class BuiltInModule : IToolModule
             }
 
             context.Session.UseEnvironment(name);
+            context.Configuration.ActiveEnvironmentName = name;
+            await context.ConfigurationStore.SaveAsync(context.Configuration, cancellationToken);
             context.InvalidateConnection();
             await context.Output.WriteLineAsync($"Active environment: {name}");
             return 0;
@@ -154,6 +350,7 @@ public sealed class BuiltInModule : IToolModule
     {
         public string Name => "Connect-Environment";
         public string Description => "Connects to active environment and validates authentication.";
+        public string Category => "Environment";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -171,6 +368,7 @@ public sealed class BuiltInModule : IToolModule
     {
         public string Name => "Get-EarlyBoundInfo";
         public string Description => "Shows early-bound context types for active environment.";
+        public string Category => "EarlyBound";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -196,6 +394,7 @@ public sealed class BuiltInModule : IToolModule
     {
         public string Name => "Generate-EarlyBoundClasses";
         public string Description => "Generates or renews early-bound classes using CrmSvcUtil.exe.";
+        public string Category => "EarlyBound";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -533,6 +732,7 @@ public sealed class BuiltInModule : IToolModule
 
         public string Name => "Renew-EarlyBoundClasses";
         public string Description => "Alias of Generate-EarlyBoundClasses for renewing early-bound classes.";
+        public string Category => "EarlyBound";
 
         public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {

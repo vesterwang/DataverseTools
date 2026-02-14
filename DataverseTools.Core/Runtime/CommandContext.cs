@@ -15,6 +15,8 @@ public sealed class CommandContext(
 {
     private ServiceClient? connection;
     internal IReadOnlyCollection<IToolCommand> Commands { get; set; } = [];
+    internal Func<string, bool>? UnregisterCommandHandler { get; set; }
+    internal Func<string, bool>? IsCommandRegisteredHandler { get; set; }
 
     public EnvironmentSession Session { get; } = session;
     public ToolsConfiguration Configuration { get; } = configuration;
@@ -54,5 +56,15 @@ public sealed class CommandContext(
     {
         connection?.Dispose();
         connection = null;
+    }
+
+    public bool TryUnregisterCommand(string commandName)
+    {
+        return UnregisterCommandHandler?.Invoke(commandName) ?? false;
+    }
+
+    public bool IsCommandRegistered(string commandName)
+    {
+        return IsCommandRegisteredHandler?.Invoke(commandName) ?? false;
     }
 }

@@ -20,6 +20,13 @@ public static class Program
 		var configuration = await configurationStore.LoadAsync(cancellationTokenSource.Token);
 
 		var session = new EnvironmentSession();
+		if (!string.IsNullOrWhiteSpace(configuration.ActiveEnvironmentName)
+			&& configuration.Environments.Any(environment =>
+				environment.Name.Equals(configuration.ActiveEnvironmentName, StringComparison.OrdinalIgnoreCase)))
+		{
+			session.UseEnvironment(configuration.ActiveEnvironmentName);
+		}
+
 		var connectionFactory = new DataverseConnectionFactory();
 		var earlyBoundInspector = new EarlyBoundInspector();
 

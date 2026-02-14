@@ -28,6 +28,54 @@ public sealed class CustomModule : IToolModule
 }
 ```
 
+## New plugin project example
+
+Create a new plugin project and add one command:
+
+```powershell
+dotnet new classlib -n DataverseTools.Plugin.MyTools -f net8.0
+dotnet add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj reference DataverseTools.Core/DataverseTools.Core.csproj
+dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
+```
+
+Add `MyToolsModule.cs`:
+
+```csharp
+using DataverseTools.Core.Runtime;
+
+namespace DataverseTools.Plugin.MyTools;
+
+public sealed class MyToolsModule : IToolModule
+{
+    public IEnumerable<IToolCommand> GetCommands()
+    {
+        yield return new GetPluginHealthCommand();
+    }
+
+    private sealed class GetPluginHealthCommand : IToolCommand
+    {
+        public string Name => "Get-PluginHealth";
+        public string Description => "Checks plugin wiring and active environment selection.";
+        public string Category => "Plugin";
+
+        public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            var environment = context.GetActiveEnvironment();
+            if (environment is null)
+            {
+                await context.Output.WriteLineAsync("No active environment selected.");
+                return 1;
+            }
+
+            await context.Output.WriteLineAsync($"Plugin healthy. Active environment: {environment.Name}");
+            return 0;
+        }
+    }
+}
+```
+
+Build and copy the plugin DLL to `plugins` folder, then run `Get-Command -Category Plugin`.
+
 ## Plugin deployment
 
 1. Build your plugin DLL.

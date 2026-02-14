@@ -87,6 +87,8 @@ Use-Environment -Name dev
 Connect-Environment
 ```
 
+`Use-Environment` also saves the selected environment as default, so the next CLI session starts with that environment active.
+
 5. Check early-bound registration:
 
 ```text
@@ -106,6 +108,17 @@ Renew-EarlyBoundClasses
 ```
 
 Use `Get-Command` to list all built-in + plugin commands.
+
+## Command Management
+
+When the command catalog grows, use these management commands:
+
+- `Get-Command -Category <name>` - lists commands in one category (for example `Environment`, `EarlyBound`, `Core`).
+- `List-Command` - lists active and disabled commands.
+- `Query-Command -Name <text>` - searches active/disabled commands by keyword.
+- `Delete-Command -Name <Verb-Noun>` - disables a command and removes it from active command list.
+
+Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
 ## Troubleshooting Connection Issues
 
@@ -144,6 +157,15 @@ The CLI creates `dataverse.tools.json` in the current working directory. A start
 Drop plugin DLLs into `plugins` under the current working directory. Any type implementing `IToolModule` is auto-loaded.
 
 See `docs/EXTENDING.md` and `DataverseTools.Plugin.Sample`.
+
+## AI Friendly Development
+
+This repo includes an AI-first command authoring workflow.
+
+- AI workflow and reusable prompt template: `docs/AI_COMMAND_WORKFLOW.md`
+- Repo-specific AI coding instructions: `.github/copilot-instructions.md`
+
+Use these docs so contributors can ask AI to create new commands consistently with tests and docs updates.
 
 ## CrmSvcUtil Command
 

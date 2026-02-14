@@ -14,6 +14,7 @@ public sealed class SampleModule : IToolModule
     {
         public string Name => "Get-WhoAmI";
         public string Description => "Runs a basic WhoAmI query against the active environment.";
+        public string Category => "Plugin";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
