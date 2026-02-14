@@ -23,6 +23,7 @@ public class SampleModuleTests
             var commandNames = module.GetCommands().Select(command => command.Name).ToArray();
 
             Assert.Contains("Get-WhoAmI", commandNames);
+            Assert.Contains("Import-AccountsFromCsv", commandNames);
         }
         finally
         {

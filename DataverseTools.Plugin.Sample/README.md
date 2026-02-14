@@ -15,3 +15,48 @@ Copy the built plugin DLL to `DataverseTools.Cli\bin\<configuration>\net8.0\plug
 The command made available by this plugin is:
 
 - `Get-WhoAmI`
+- `Import-AccountsFromCsv`
+
+## CSV import demo
+
+`Import-AccountsFromCsv` demonstrates how plugin commands can use CSV helper classes to import records.
+
+The sample command uses **upsert-like behavior by `accountnumber`**:
+
+- no `accountnumber` -> create new account
+- existing `accountnumber` -> update matched account
+- missing match -> create new account
+
+Usage:
+
+```text
+Import-AccountsFromCsv -Path .\data\accounts.csv
+Import-AccountsFromCsv -Path .\data\accounts.csv -Delimiter ;
+Import-AccountsFromCsv -Path .\data\accounts-no-header.csv -HasHeader false
+```
+
+`-HasHeader` defaults to `true`. When set to `false`, the command maps columns by index:
+
+- `0` = `name` (required)
+- `1` = `accountnumber`
+- `2` = `telephone1`
+- `3` = `emailaddress1`
+- `4` = `websiteurl`
+- `5` = `description`
+
+CSV headers:
+
+- `name` (required)
+- `accountnumber` (optional)
+- `telephone1` (optional)
+- `emailaddress1` (optional)
+- `websiteurl` (optional)
+- `description` (optional)
+
+Example CSV:
+
+```csv
+name,accountnumber,telephone1,emailaddress1,websiteurl,description
+Contoso Ltd,AC-1001,+1 555-0100,ops@contoso.com,https://contoso.com,Imported from CSV demo
+Fabrikam Inc,AC-1002,+1 555-0101,hello@fabrikam.com,https://fabrikam.com,Imported from CSV demo
+```
