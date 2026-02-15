@@ -1,0 +1,129 @@
+# Extending DataverseTools
+
+Create a class library that references `DataverseTools.Core` and implement `IToolModule`.
+
+## Minimal module
+
+```csharp
+using DataverseTools.Core.Runtime;
+
+public sealed class CustomModule : IToolModule
+{
+    public IEnumerable<IToolCommand> GetCommands()
+    {
+        yield return new GetHelloCommand();
+    }
+
+    private sealed class GetHelloCommand : IToolCommand
+    {
+        public string Name => "Get-Hello";
+        public string Description => "Example command.";
+
+        public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            await context.Output.WriteLineAsync("Hello from plugin");
+            return 0;
+        }
+    }
+}
+```
+
+Category is derived automatically:
+
+- Built-in commands: namespace segment after `.Commands.` (for example `DataverseTools.Core.Commands.Environment` => `Environment`).
+- Plugin commands: `Plugins.{lastNamespaceSegment}` (for example `DataverseTools.Plugin.Sample.Commands` => `Plugins.Commands`, `DataverseTools.Plugin.Sample.Commands.Import` => `Plugins.Import`).
+
+## New plugin project example
+
+Create a new plugin project and add one command:
+
+```powershell
+dotnet new classlib -n DataverseTools.Plugin.MyTools -f net8.0
+dotnet add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj reference DataverseTools.Core/DataverseTools.Core.csproj
+dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
+```
+
+Add `MyToolsModule.cs`:
+
+```csharp
+using DataverseTools.Core.Runtime;
+
+namespace DataverseTools.Plugin.MyTools;
+
+public sealed class MyToolsModule : IToolModule
+{
+    public IEnumerable<IToolCommand> GetCommands()
+    {
+        yield return new GetPluginHealthCommand();
+    }
+
+    private sealed class GetPluginHealthCommand : IToolCommand
+    {
+        public string Name => "Get-PluginHealth";
+        public string Description => "Checks plugin wiring and active environment selection.";
+
+        public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            var environment = context.GetActiveEnvironment();
+            if (environment is null)
+            {
+                await context.Output.WriteLineAsync("No active environment selected.");
+                return 1;
+            }
+
+            await context.Output.WriteLineAsync($"Plugin healthy. Active environment: {environment.Name}");
+            return 0;
+        }
+    }
+}
+```
+
+Build and copy the plugin DLL to `plugins` folder, then run `Get-Command -Category Plugins.Commands` or `Get-Command -Category Plugins.Import`.
+
+## Plugin deployment
+
+1. Build your plugin DLL.
+2. Copy it to `plugins` folder next to where CLI runs.
+3. Start CLI and run `Get-Command`.
+
+## Dataverse access inside command
+
+Use `await context.GetOrCreateConnectionAsync(cancellationToken)`.
+
+## CSV import command base
+
+For CSV-to-Dataverse import commands, inherit `DataverseTools.Core.Csv.DataverseCsvImportCommandBase`.
+
+The base class handles:
+
+- `-Path`, `-Delimiter`, `-HasHeader` argument parsing
+- CSV file parsing/loading
+- Import loop + create calls
+- success/failure summary output
+
+Your command only needs to implement mapping logic in `MapRowToEntityAsync(...)` (and optional validation in `ValidateDocumentAsync(...)`).
+
+Inherited commands now receive `serviceClient` in base hooks, so they can query Dataverse during import (for example, check if an account already exists before create):
+
+- `ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)`
+- `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
+- `ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)`
+
+## Excel import command base
+
+For `.xlsx` imports, inherit `DataverseTools.Core.Excel.DataverseExcelImportCommandBase`.
+
+The base class handles:
+
+- `-Path`, `-SheetName`, `-StartRowNumber`, `-HasHeader` argument parsing
+- OpenXML workbook/sheet reading
+- shared string resolution (`SharedStringTablePart`)
+- import loop + create calls
+
+Implement row mapping in:
+
+- `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
+
+## Early-bound inspection
+
+`context.EarlyBoundInspector.GetContextTypes(activeEnvironment)` returns `OrganizationServiceContext` implementations from configured assembly.
