@@ -14,6 +14,8 @@ Open source, PowerShell-style CLI for Dynamics 365 / Dataverse administrators.
 - `DataverseTools.Cli` - interactive shell + command runner.
 - `DataverseTools.Core` - runtime, config, Dataverse connectivity, built-in commands.
 - `DataverseTools.Plugin.Sample` - sample external plugin (`Get-WhoAmI`).
+- `DataverseTools.Tests` - core/runtime unit tests.
+- `DataverseTools.Plugin.Tests` - plugin loading and sample plugin tests.
 
 ## Quick Start
 
