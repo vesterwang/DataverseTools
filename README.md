@@ -152,6 +152,14 @@ AuthType=ClientSecret;Url=https://org.crm.dynamics.com;ClientId=<app-id>;ClientS
 
 The CLI creates `dataverse.tools.json` in the current working directory. A starter config is included in `dataverse.tools.sample.json`.
 
+## Command Logging
+
+Each CLI session now writes command logs to `./logs` in the current working directory:
+
+- file pattern: `dataverse-tools-yyyyMMdd-HHmmss.log`
+- includes command input lines and command output lines
+- output lines are timestamped to help with action tracking
+
 ## Plugin Model
 
 Drop plugin DLLs into `plugins` under the current working directory. Any type implementing `IToolModule` is auto-loaded.
