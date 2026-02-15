@@ -1,17 +1,15 @@
+using DataverseTools.Core.Import;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
 
 namespace DataverseTools.Core.Excel;
 
-public abstract class DataverseExcelImportCommandBase : IToolCommand
+public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCommandBase, IToolCommand
 {
     private readonly ExcelWorkbookParser _excelParser = new();
 
-    public abstract string Name { get; }
-    public abstract string Description { get; }
-
-    protected virtual string Usage => $"Usage: {Name} -Path <xlsxPath> [-SheetName <name>] [-StartRowNumber <number>] [-HasHeader <true|false>]";
+    protected virtual string Usage => $"Usage: {Name} -Path <xlsxPath> [-SheetName <name>] [-StartRowNumber <number>] [-HasHeader <true|false>] {BatchOptionsUsage}";
     protected virtual string NoRowsMessage => "No rows found in worksheet.";
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
@@ -74,27 +72,13 @@ public abstract class DataverseExcelImportCommandBase : IToolCommand
             return 0;
         }
 
-        var serviceClient = await context.GetOrCreateConnectionAsync(cancellationToken);
-        var importedCount = 0;
-        var failedCount = 0;
-
-        foreach (var row in excelDocument.Rows)
-        {
-            try
-            {
-                var entity = await MapRowToEntityAsync(row, excelDocument.HasHeader, serviceClient, cancellationToken);
-                await ImportEntityAsync(entity, serviceClient, cancellationToken);
-                importedCount++;
-            }
-            catch (Exception exception)
-            {
-                failedCount++;
-                await context.Output.WriteLineAsync($"Failed to import row {row.RowNumber}: {exception.Message}");
-            }
-        }
-
-        await context.Output.WriteLineAsync($"Import completed. Sheet: {excelDocument.SheetName}, Total: {excelDocument.Rows.Count}, Imported: {importedCount}, Failed: {failedCount}");
-        return failedCount == 0 ? 0 : 1;
+        return await ImportRowsAsync(
+            context,
+            arguments,
+            excelDocument.Rows,
+            excelDocument.HasHeader,
+            summary => $"Import completed. Sheet: {excelDocument.SheetName}, Total: {summary.Total}, Imported: {summary.Imported}, Failed: {summary.Failed}",
+            cancellationToken);
     }
 
     protected virtual Task ValidateDocumentAsync(ExcelDocument excelDocument, CommandContext context, CancellationToken cancellationToken)
@@ -102,11 +86,5 @@ public abstract class DataverseExcelImportCommandBase : IToolCommand
         return Task.CompletedTask;
     }
 
-    protected abstract Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken);
-
-    protected virtual Task ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)
-    {
-        serviceClient.Create(entity);
-        return Task.CompletedTask;
-    }
+    protected abstract override Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken);
 }

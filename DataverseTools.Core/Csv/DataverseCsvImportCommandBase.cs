@@ -1,17 +1,15 @@
+using DataverseTools.Core.Import;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
 
 namespace DataverseTools.Core.Csv;
 
-public abstract class DataverseCsvImportCommandBase : IToolCommand
+public abstract class DataverseCsvImportCommandBase : DataverseEntityImportCommandBase, IToolCommand
 {
     private readonly CsvParser _csvParser = new();
 
-    public abstract string Name { get; }
-    public abstract string Description { get; }
-
-    protected virtual string Usage => $"Usage: {Name} -Path <csvPath> [-Delimiter <char>] [-HasHeader <true|false>]";
+    protected virtual string Usage => $"Usage: {Name} -Path <csvPath> [-Delimiter <char>] [-HasHeader <true|false>] {BatchOptionsUsage}";
     protected virtual string NoRowsMessage => "No CSV rows found.";
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
@@ -73,27 +71,13 @@ public abstract class DataverseCsvImportCommandBase : IToolCommand
             return 0;
         }
 
-        var serviceClient = await context.GetOrCreateConnectionAsync(cancellationToken);
-        var importedCount = 0;
-        var failedCount = 0;
-
-        foreach (var row in csvDocument.Rows)
-        {
-            try
-            {
-                var entity = await MapRowToEntityAsync(row, csvDocument.HasHeader, serviceClient, cancellationToken);
-                await ImportEntityAsync(entity, serviceClient, cancellationToken);
-                importedCount++;
-            }
-            catch (Exception exception)
-            {
-                failedCount++;
-                await context.Output.WriteLineAsync($"Failed to import row {row.RowNumber}: {exception.Message}");
-            }
-        }
-
-        await context.Output.WriteLineAsync($"Import completed. Total: {csvDocument.Rows.Count}, Imported: {importedCount}, Failed: {failedCount}");
-        return failedCount == 0 ? 0 : 1;
+        return await ImportRowsAsync(
+            context,
+            arguments,
+            csvDocument.Rows,
+            csvDocument.HasHeader,
+            summary => $"Import completed. Total: {summary.Total}, Imported: {summary.Imported}, Failed: {summary.Failed}",
+            cancellationToken);
     }
 
     protected virtual Task ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)
@@ -101,11 +85,5 @@ public abstract class DataverseCsvImportCommandBase : IToolCommand
         return Task.CompletedTask;
     }
 
-    protected abstract Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken);
-
-    protected virtual Task ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)
-    {
-        serviceClient.Create(entity);
-        return Task.CompletedTask;
-    }
+    protected abstract override Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken);
 }

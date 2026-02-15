@@ -2,7 +2,7 @@ using DataverseTools.Core.Excel;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
-using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
 
 namespace DataverseTools.Plugin.Sample.Commands.Import;
 
@@ -89,51 +89,35 @@ public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommand
         return Task.FromResult(account);
     }
 
-    protected override Task ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)
+    protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient)
     {
-        // Early-bound upsert example (requires generated CrmServiceContext + Account types):
-        // var context = new CrmServiceContext(serviceClient);
-        // var account = (Account)entity;
-        // if (!string.IsNullOrWhiteSpace(account.AccountNumber))
-        // {
-        //     var existing = context.AccountSet.FirstOrDefault(a => a.AccountNumber == account.AccountNumber);
-        //     if (existing is not null)
-        //     {
-        //         account.Id = existing.Id;
-        //         serviceClient.Update(account);
-        //         return Task.CompletedTask;
-        //     }
-        // }
-        // serviceClient.Create(account);
-        // return Task.CompletedTask;
-
         var accountNumber = entity.GetAttributeValue<string>("accountnumber");
         if (string.IsNullOrWhiteSpace(accountNumber))
         {
-            serviceClient.Create(entity);
-            return Task.CompletedTask;
+            return new CreateRequest
+            {
+                Target = entity
+            };
         }
 
-        var query = new QueryExpression("account")
+        // Batch-friendly upsert using accountnumber as key.
+        var attributes = new AttributeCollection();
+        foreach (var attribute in entity.Attributes)
         {
-            ColumnSet = new ColumnSet("accountid"),
-            TopCount = 1
+            attributes[attribute.Key] = attribute.Value;
+        }
+
+        return new UpsertRequest
+        {
+            Target = new Entity(entity.LogicalName)
+            {
+                Attributes = attributes,
+                KeyAttributes = new KeyAttributeCollection
+                {
+                    ["accountnumber"] = accountNumber
+                }
+            }
         };
-        query.Criteria.AddCondition("accountnumber", ConditionOperator.Equal, accountNumber);
-
-        var existing = serviceClient.RetrieveMultiple(query)
-            .Entities
-            .FirstOrDefault();
-
-        if (existing is null)
-        {
-            serviceClient.Create(entity);
-            return Task.CompletedTask;
-        }
-
-        entity.Id = existing.Id;
-        serviceClient.Update(entity);
-        return Task.CompletedTask;
     }
 
     private static void AddIfValue(Entity entity, string attribute, string? value)
