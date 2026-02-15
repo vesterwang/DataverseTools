@@ -1,23 +1,23 @@
 using DataverseTools.Core.Runtime;
-using DataverseTools.Plugin.Sample.Commands;
+using DataverseTools.Plugin.Sample.Commands.Import;
 using Microsoft.Crm.Sdk.Messages;
 
-namespace DataverseTools.Plugin.Sample;
+namespace DataverseTools.Plugin.Sample.Commands;
 
-public sealed class SampleModule : IToolModule
+public sealed class GetWhoAmICommand : IToolModule
 {
     public IEnumerable<IToolCommand> GetCommands()
     {
-        yield return new GetWhoAmICommand();
+        yield return new GetWhoAmIExecutableCommand();
         yield return new ImportAccountsFromCsvCommand();
         yield return new ImportAccountsFromExcelCommand();
     }
 
-    private sealed class GetWhoAmICommand : IToolCommand
+    private sealed class GetWhoAmIExecutableCommand : IToolCommand
     {
         public string Name => "Get-WhoAmI";
         public string Description => "Runs a basic WhoAmI query against the active environment.";
-        public string Category => "Plugin";
+        public string Usage => "Usage: Get-WhoAmI";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {

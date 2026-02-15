@@ -7,6 +7,7 @@ using DataverseTools.Tests.TestDoubles;
 
 namespace DataverseTools.Tests;
 
+
 public class BuiltInModuleTests
 {
     [Fact]
@@ -32,7 +33,7 @@ public class BuiltInModuleTests
         var runtime = CreateRuntime(configuration, new EnvironmentSession(), output, out var store);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Add-Environment -Name dev -Url https://org.crm.dynamics.com", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("Add-Environment -Name dev -Url https://org.crm.dynamics.com -ConnectionString AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         Assert.Single(configuration.Environments);
@@ -162,6 +163,85 @@ public class BuiltInModuleTests
         var text = output.ToString();
         Assert.DoesNotContain("Usage: Generate-EarlyBoundClasses", text);
         Assert.Contains("CrmSvcUtil.exe was not found", text);
+    }
+
+    [Fact]
+    public async Task CompareMetadata_WithoutRequiredArguments_ReturnsUsageError()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), new EnvironmentSession(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Compare-Metadata", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: Compare-Metadata", output.ToString());
+    }
+
+    [Fact]
+    public async Task CompareMetadata_UnsupportedObjectType_ReturnsError()
+    {
+        var output = new StringWriter();
+        var configuration = new ToolsConfiguration
+        {
+            Environments =
+            [
+                new EnvironmentDefinition { Name = "dev", Url = "https://dev.crm.dynamics.com" },
+                new EnvironmentDefinition { Name = "test", Url = "https://test.crm.dynamics.com" }
+            ]
+        };
+
+        var runtime = CreateRuntime(configuration, new EnvironmentSession(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Compare-Metadata -Object pluginassembly -Name sample -Source dev -Target test", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Argument '-Object' must be one of:", output.ToString());
+    }
+
+    [Fact]
+    public async Task CompareMetadata_SameEnvironment_ReturnsSuccessWithoutConnection()
+    {
+        var output = new StringWriter();
+        var configuration = new ToolsConfiguration
+        {
+            Environments =
+            [
+                new EnvironmentDefinition { Name = "dev", Url = "https://dev.crm.dynamics.com" }
+            ]
+        };
+
+        var runtime = CreateRuntime(configuration, new EnvironmentSession(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Compare-Metadata -Object entity -Name account -Source dev -Target dev", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Source and target environments are the same", output.ToString());
+    }
+
+    [Theory]
+    [InlineData("securityrole")]
+    [InlineData("environmentvariable")]
+    public async Task CompareMetadata_NewObjectTypes_SameEnvironment_AreSupported(string objectType)
+    {
+        var output = new StringWriter();
+        var configuration = new ToolsConfiguration
+        {
+            Environments =
+            [
+                new EnvironmentDefinition { Name = "dev", Url = "https://dev.crm.dynamics.com" }
+            ]
+        };
+
+        var runtime = CreateRuntime(configuration, new EnvironmentSession(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync($"Compare-Metadata -Object {objectType} -Name sample -Source dev -Target dev", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Source and target environments are the same", output.ToString());
     }
 
     private static CommandRuntime CreateRuntime(

@@ -35,6 +35,17 @@ public sealed class CommandContext(
             env.Name.Equals(Session.ActiveEnvironmentName, StringComparison.OrdinalIgnoreCase));
     }
 
+    public EnvironmentDefinition? GetEnvironmentByName(string environmentName)
+    {
+        if (string.IsNullOrWhiteSpace(environmentName))
+        {
+            return null;
+        }
+
+        return Configuration.Environments.FirstOrDefault(env =>
+            env.Name.Equals(environmentName, StringComparison.OrdinalIgnoreCase));
+    }
+
     public async Task<ServiceClient> GetOrCreateConnectionAsync(CancellationToken cancellationToken)
     {
         connection ??= await connectionFactory.ConnectAsync(GetRequiredActiveEnvironment(), cancellationToken);
@@ -50,6 +61,23 @@ public sealed class CommandContext(
         }
 
         return environment;
+    }
+
+    public EnvironmentDefinition GetRequiredEnvironmentByName(string environmentName)
+    {
+        var environment = GetEnvironmentByName(environmentName);
+        if (environment is null)
+        {
+            throw new InvalidOperationException($"Environment '{environmentName}' was not found. Use Add-Environment.");
+        }
+
+        return environment;
+    }
+
+    public Task<ServiceClient> CreateConnectionForEnvironmentAsync(string environmentName, CancellationToken cancellationToken)
+    {
+        var environment = GetRequiredEnvironmentByName(environmentName);
+        return connectionFactory.ConnectAsync(environment, cancellationToken);
     }
 
     public void InvalidateConnection()

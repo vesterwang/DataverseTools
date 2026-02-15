@@ -13,6 +13,7 @@ internal sealed class TestCommandModule(string commandName, Func<CommandContext,
     {
         public string Name { get; } = commandName;
         public string Description => "test command";
+        public string Usage => $"Usage: {Name}";
 
         public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {

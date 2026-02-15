@@ -91,6 +91,50 @@ public class CommandRuntimeTests
         Assert.Equal("hello world", capturedValue);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_AttributeValidation_RequiredArgumentMissing_ReturnsOne()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new AttributeValidationModule());
+
+        var exitCode = await runtime.ExecuteAsync("Validate-Args", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: Validate-Args -Count <number>", output.ToString());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AttributeValidation_TypeAndRangeApplied_ReturnsOne()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new AttributeValidationModule());
+
+        var typeExitCode = await runtime.ExecuteAsync("Validate-Args -Count abc", CancellationToken.None);
+        Assert.Equal(1, typeExitCode);
+        Assert.Contains("must be Int32", output.ToString());
+
+        output.GetStringBuilder().Clear();
+
+        var rangeExitCode = await runtime.ExecuteAsync("Validate-Args -Count 0", CancellationToken.None);
+        Assert.Equal(1, rangeExitCode);
+        Assert.Contains("must be >= 1", output.ToString());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AttributeValidation_AllowsCustomValidation()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new AttributeValidationModule());
+
+        var exitCode = await runtime.ExecuteAsync("Validate-Args -Count 3", CancellationToken.None);
+
+        Assert.Equal(7, exitCode);
+        Assert.Contains("custom-validation-ran", output.ToString());
+    }
+
     private static CommandRuntime CreateRuntime(
         ToolsConfiguration? configuration = null,
         EnvironmentSession? session = null,
@@ -107,5 +151,32 @@ public class CommandRuntimeTests
             new ThrowingConnectionFactory(),
             new EarlyBoundInspector(),
             output);
+    }
+
+    private sealed class AttributeValidationModule : IToolModule
+    {
+        public IEnumerable<IToolCommand> GetCommands()
+        {
+            yield return new AttributeValidationCommand();
+        }
+    }
+
+    private sealed class AttributeValidationCommand : IToolCommand
+    {
+        public string Name => "Validate-Args";
+        public string Description => "Test command for attribute validation.";
+        public string Usage => "Usage: Validate-Args -Count <number>";
+
+        [CommandArgument("Count", Required = true, ValueType = typeof(int), Min = 1, Max = 5)]
+        public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            return ExecuteCoreAsync(context);
+        }
+
+        private static async Task<int> ExecuteCoreAsync(CommandContext context)
+        {
+            await context.Output.WriteLineAsync("custom-validation-ran");
+            return 7;
+        }
     }
 }

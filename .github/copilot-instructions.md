@@ -5,13 +5,13 @@ This repository is designed so AI can add new commands safely and consistently.
 ## Command architecture
 
 - Built-in commands live in `DataverseTools.Core/Commands/BuiltInModule.cs`.
-- Commands implement `IToolCommand` and are registered in `BuiltInModule.GetCommands()`.
+- Commands implement `IToolCommand` and are discovered by `BuiltInModule.GetCommands()`.
 - Command names must follow PowerShell style: `Verb-Noun`.
 - Parse behavior is handled by `CommandRuntime` (`-Param value` tokens).
 
 ## Required implementation rules for new commands
 
-1. Add the command class and register it in `BuiltInModule.GetCommands()`.
+1. Add the command class in the appropriate subfolder (`Core`, `Environment`, `EarlyBound`); it is auto-discovered by `BuiltInModule.GetCommands()`.
 2. Include `Name` and `Description`.
 3. Validate required arguments and print a `Usage:` line when missing.
 4. For environment-sensitive commands, rely on runtime banner and call `context.GetRequiredActiveEnvironment()`.

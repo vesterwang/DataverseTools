@@ -1,32 +1,24 @@
-using DataverseTools.Core.Csv;
+using DataverseTools.Core.Excel;
+using DataverseTools.Core.Import;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
-using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Messages;
 
-namespace DataverseTools.Plugin.Sample.Commands;
+namespace DataverseTools.Plugin.Sample.Commands.Import;
 
-public sealed class ImportAccountsFromCsvCommand : DataverseCsvImportCommandBase
+public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommandBase
 {
-    public override string Name => "Import-AccountsFromCsv";
-    public override string Description => "Imports account rows from a CSV file into Dataverse.";
-    public override string Category => "Plugin";
-    protected override string NoRowsMessage => "No account rows found in CSV.";
+    public override string Name => "Import-AccountsFromExcel";
+    public override string Description => "Imports account rows from an Excel workbook (.xlsx) into Dataverse.";
+    protected override string NoRowsMessage => "No account rows found in worksheet.";
 
-    protected override Task ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)
+    protected override Task ValidateDocumentAsync(ExcelDocument excelDocument, CommandContext context, CancellationToken cancellationToken)
     {
-        if (!csvDocument.HasHeader)
-        {
-            return Task.CompletedTask;
-        }
-
-        var hasNameColumn = csvDocument.Headers
-            .Any(header => header.Equals("name", StringComparison.OrdinalIgnoreCase));
-
-        if (!hasNameColumn)
-        {
-            throw new InvalidOperationException("Missing required CSV column: name");
-        }
+        DataverseImportValidation.EnsureRequiredColumns(
+            excelDocument.HasHeader,
+            excelDocument.Headers,
+            ["name"]);
 
         return Task.CompletedTask;
     }
@@ -90,51 +82,35 @@ public sealed class ImportAccountsFromCsvCommand : DataverseCsvImportCommandBase
         return Task.FromResult(account);
     }
 
-    protected override Task ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)
+    protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient)
     {
-        // Early-bound upsert example (requires generated CrmServiceContext + Account types):
-        // var context = new CrmServiceContext(serviceClient);
-        // var account = (Account)entity;
-        // if (!string.IsNullOrWhiteSpace(account.AccountNumber))
-        // {
-        //     var existing = context.AccountSet.FirstOrDefault(a => a.AccountNumber == account.AccountNumber);
-        //     if (existing is not null)
-        //     {
-        //         account.Id = existing.Id;
-        //         serviceClient.Update(account);
-        //         return Task.CompletedTask;
-        //     }
-        // }
-        // serviceClient.Create(account);
-        // return Task.CompletedTask;
-
         var accountNumber = entity.GetAttributeValue<string>("accountnumber");
         if (string.IsNullOrWhiteSpace(accountNumber))
         {
-            serviceClient.Create(entity);
-            return Task.CompletedTask;
+            return new CreateRequest
+            {
+                Target = entity
+            };
         }
 
-        var query = new QueryExpression("account")
+        // Batch-friendly upsert using accountnumber as key.
+        var attributes = new AttributeCollection();
+        foreach (var attribute in entity.Attributes)
         {
-            ColumnSet = new ColumnSet("accountid"),
-            TopCount = 1
+            attributes[attribute.Key] = attribute.Value;
+        }
+
+        return new UpsertRequest
+        {
+            Target = new Entity(entity.LogicalName)
+            {
+                Attributes = attributes,
+                KeyAttributes = new KeyAttributeCollection
+                {
+                    ["accountnumber"] = accountNumber
+                }
+            }
         };
-        query.Criteria.AddCondition("accountnumber", ConditionOperator.Equal, accountNumber);
-
-        var existing = serviceClient.RetrieveMultiple(query)
-            .Entities
-            .FirstOrDefault();
-
-        if (existing is null)
-        {
-            serviceClient.Create(entity);
-            return Task.CompletedTask;
-        }
-
-        entity.Id = existing.Id;
-        serviceClient.Update(entity);
-        return Task.CompletedTask;
     }
 
     private static void AddIfValue(Entity entity, string attribute, string? value)
