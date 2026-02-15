@@ -1,6 +1,6 @@
 using DataverseTools.Core.Runtime;
 
-namespace DataverseTools.Tests;
+namespace DataverseTools.Plugin.Tests;
 
 public class SampleModuleTests
 {
