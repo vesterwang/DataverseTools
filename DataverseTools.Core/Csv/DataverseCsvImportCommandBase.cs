@@ -10,7 +10,6 @@ public abstract class DataverseCsvImportCommandBase : IToolCommand
 
     public abstract string Name { get; }
     public abstract string Description { get; }
-    public virtual string Category => "General";
 
     protected virtual string Usage => $"Usage: {Name} -Path <csvPath> [-Delimiter <char>] [-HasHeader <true|false>]";
     protected virtual string NoRowsMessage => "No CSV rows found.";

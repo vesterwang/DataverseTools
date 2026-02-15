@@ -30,7 +30,7 @@ public class PluginLoaderTests
             var modules = PluginLoader.LoadModules(tempDirectory, output).ToArray();
 
             Assert.NotEmpty(modules);
-            Assert.Contains(modules, module => module.GetType().Name == "SampleModule");
+            Assert.Contains(modules, module => module.GetType().Name == "GetWhoAmICommand");
         }
         finally
         {

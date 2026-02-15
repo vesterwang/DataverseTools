@@ -10,7 +10,8 @@ public sealed class CommandRuntime
         "Get-Command",
         "Get-Environment",
         "Add-Environment",
-        "Use-Environment"
+        "Use-Environment",
+        "Compare-Metadata"
     };
 
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);

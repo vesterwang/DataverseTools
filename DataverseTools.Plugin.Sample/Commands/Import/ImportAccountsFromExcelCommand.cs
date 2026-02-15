@@ -1,31 +1,30 @@
-using DataverseTools.Core.Csv;
+using DataverseTools.Core.Excel;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 
-namespace DataverseTools.Plugin.Sample.Commands;
+namespace DataverseTools.Plugin.Sample.Commands.Import;
 
-public sealed class ImportAccountsFromCsvCommand : DataverseCsvImportCommandBase
+public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommandBase
 {
-    public override string Name => "Import-AccountsFromCsv";
-    public override string Description => "Imports account rows from a CSV file into Dataverse.";
-    public override string Category => "Plugin";
-    protected override string NoRowsMessage => "No account rows found in CSV.";
+    public override string Name => "Import-AccountsFromExcel";
+    public override string Description => "Imports account rows from an Excel workbook (.xlsx) into Dataverse.";
+    protected override string NoRowsMessage => "No account rows found in worksheet.";
 
-    protected override Task ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)
+    protected override Task ValidateDocumentAsync(ExcelDocument excelDocument, CommandContext context, CancellationToken cancellationToken)
     {
-        if (!csvDocument.HasHeader)
+        if (!excelDocument.HasHeader)
         {
             return Task.CompletedTask;
         }
 
-        var hasNameColumn = csvDocument.Headers
+        var hasNameColumn = excelDocument.Headers
             .Any(header => header.Equals("name", StringComparison.OrdinalIgnoreCase));
 
         if (!hasNameColumn)
         {
-            throw new InvalidOperationException("Missing required CSV column: name");
+            throw new InvalidOperationException("Missing required worksheet column: name");
         }
 
         return Task.CompletedTask;

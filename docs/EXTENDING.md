@@ -18,7 +18,6 @@ public sealed class CustomModule : IToolModule
     {
         public string Name => "Get-Hello";
         public string Description => "Example command.";
-        public string Category => "Plugin";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -29,7 +28,10 @@ public sealed class CustomModule : IToolModule
 }
 ```
 
-Category controls where the command appears in `Get-Command` output. If omitted, commands default to `General`.
+Category is derived automatically:
+
+- Built-in commands: namespace segment after `.Commands.` (for example `DataverseTools.Core.Commands.Environment` => `Environment`).
+- Plugin commands: `Plugins.{lastNamespaceSegment}` (for example `DataverseTools.Plugin.Sample.Commands` => `Plugins.Commands`, `DataverseTools.Plugin.Sample.Commands.Import` => `Plugins.Import`).
 
 ## New plugin project example
 
@@ -59,7 +61,6 @@ public sealed class MyToolsModule : IToolModule
     {
         public string Name => "Get-PluginHealth";
         public string Description => "Checks plugin wiring and active environment selection.";
-        public string Category => "Plugin";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -77,7 +78,7 @@ public sealed class MyToolsModule : IToolModule
 }
 ```
 
-Build and copy the plugin DLL to `plugins` folder, then run `Get-Command -Category Plugin`.
+Build and copy the plugin DLL to `plugins` folder, then run `Get-Command -Category Plugins.Commands` or `Get-Command -Category Plugins.Import`.
 
 ## Plugin deployment
 

@@ -14,7 +14,7 @@ Arguments:
 - <Arg2> (required|optional): <description>
 
 Requirements:
-- Register command in BuiltInModule
+- Add command class in the correct subfolder (`Core`, `Environment`, `EarlyBound`) for auto-discovery by BuiltInModule
 - Validate required args and print Usage line on missing args
 - Return 0 success / non-zero failure
 - Add/update unit tests in DataverseTools.Tests (success + validation + failure)
@@ -39,7 +39,7 @@ Arguments:
 - Select (optional)
 
 Requirements:
-- Register in BuiltInModule
+- Ensure namespace/subfolder places command in the intended category for BuiltInModule auto-discovery
 - Usage: Get-Solution -UniqueName <name> [-Select <field>]
 - Add tests for success, missing UniqueName, not found
 - Update README command examples

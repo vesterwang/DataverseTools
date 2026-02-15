@@ -120,6 +120,22 @@ When the command catalog grows, use these management commands:
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
+## Metadata Comparison
+
+Use `Compare-Metadata` to compare selected object metadata across two environments.
+
+Usage:
+
+```text
+Compare-Metadata -Object <entity|optionset|webresource|securityrole|environmentvariable> -Name <logicalName> -Source <name> -Target <name>
+```
+
+Example:
+
+```text
+Compare-Metadata -Object entity -Name account -Source dev -Target test
+```
+
 ## Troubleshooting Connection Issues
 
 - Keep the full `-ConnectionString` value inside quotes.

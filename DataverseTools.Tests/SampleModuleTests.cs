@@ -18,13 +18,16 @@ public class SampleModuleTests
 
             var output = new StringWriter();
             var module = PluginLoader.LoadModules(pluginsDirectory, output)
-                .Single(loadedModule => loadedModule.GetType().Name == "SampleModule");
+                .Single(loadedModule => loadedModule.GetType().Name == "GetWhoAmICommand");
 
             var commandNames = module.GetCommands().Select(command => command.Name).ToArray();
+            var categories = module.GetCommands().Select(command => command.GetCategory()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
             Assert.Contains("Get-WhoAmI", commandNames);
             Assert.Contains("Import-AccountsFromCsv", commandNames);
             Assert.Contains("Import-AccountsFromExcel", commandNames);
+            Assert.Contains("Plugins.Commands", categories);
+            Assert.Contains("Plugins.Import", categories);
         }
         finally
         {

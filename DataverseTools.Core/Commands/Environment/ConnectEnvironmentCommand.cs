@@ -1,0 +1,21 @@
+using DataverseTools.Core.Runtime;
+using Microsoft.Crm.Sdk.Messages;
+
+namespace DataverseTools.Core.Commands.Environment;
+
+public sealed class ConnectEnvironmentCommand : IToolCommand
+{
+    public string Name => "Connect-Environment";
+    public string Description => "Connects to active environment and validates authentication.";
+
+    public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        var connection = await context.GetOrCreateConnectionAsync(cancellationToken);
+        var response = (WhoAmIResponse)connection.Execute(new WhoAmIRequest());
+        var environment = context.GetRequiredActiveEnvironment();
+        await context.Output.WriteLineAsync($"Connected to: {environment.Name} ({environment.Url})");
+        await context.Output.WriteLineAsync($"UserId: {response.UserId}");
+        await context.Output.WriteLineAsync($"OrganizationId: {response.OrganizationId}");
+        return 0;
+    }
+}

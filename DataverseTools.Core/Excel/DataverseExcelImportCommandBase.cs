@@ -10,7 +10,6 @@ public abstract class DataverseExcelImportCommandBase : IToolCommand
 
     public abstract string Name { get; }
     public abstract string Description { get; }
-    public virtual string Category => "General";
 
     protected virtual string Usage => $"Usage: {Name} -Path <xlsxPath> [-SheetName <name>] [-StartRowNumber <number>] [-HasHeader <true|false>]";
     protected virtual string NoRowsMessage => "No rows found in worksheet.";
