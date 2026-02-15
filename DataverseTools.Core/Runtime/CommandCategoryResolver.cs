@@ -22,9 +22,9 @@ public static class CommandCategoryResolver
             return GeneralCategory;
         }
 
-        // If the command is a plugin (child of IToolCommand, not built-in), categorize as Plugins.{lastNamespaceSegment}
         var baseType = typeof(IToolCommand);
-        if (baseType.IsAssignableFrom(commandType) && commandType != baseType && commandNamespace.Contains("Plugin"))
+        // If the command is a plugin (not in the same assembly as IToolCommand), categorize as Plugins.{lastNamespaceSegment}
+        if (baseType.IsAssignableFrom(commandType) && commandType != baseType && commandType.Assembly != baseType.Assembly)
         {
             var lastSegment = commandNamespace.Split('.', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
             return string.IsNullOrWhiteSpace(lastSegment)
@@ -32,27 +32,15 @@ public static class CommandCategoryResolver
                 : $"Plugins.{lastSegment}";
         }
 
-        const string marker = ".Commands.";
-        var markerIndex = commandNamespace.IndexOf(marker, StringComparison.Ordinal);
-        if (markerIndex >= 0)
+        // Built-in commands: category is last namespace segment
+        if (commandType.Assembly == baseType.Assembly)
         {
-            var remainder = commandNamespace[(markerIndex + marker.Length)..];
-            if (string.IsNullOrWhiteSpace(remainder))
-            {
-                return GeneralCategory;
-            }
-
-            var category = remainder.Split('.', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            return string.IsNullOrWhiteSpace(category)
-                ? GeneralCategory
-                : category;
+            var lastSegment = commandNamespace.Split('.', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+            return string.IsNullOrWhiteSpace(lastSegment) ? GeneralCategory : lastSegment;
         }
 
-        if (commandNamespace.EndsWith(".Commands", StringComparison.Ordinal))
-        {
-            return "Commands";
-        }
-
-        return GeneralCategory;
+        // Fallback: use last namespace segment as category
+        var fallbackSegment = commandNamespace.Split('.', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        return string.IsNullOrWhiteSpace(fallbackSegment) ? GeneralCategory : fallbackSegment;
     }
 }
