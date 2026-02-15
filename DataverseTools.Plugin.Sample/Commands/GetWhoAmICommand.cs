@@ -17,6 +17,7 @@ public sealed class GetWhoAmICommand : IToolModule
     {
         public string Name => "Get-WhoAmI";
         public string Description => "Runs a basic WhoAmI query against the active environment.";
+        public string Usage => "Usage: Get-WhoAmI";
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {

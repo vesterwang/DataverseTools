@@ -12,29 +12,31 @@ public sealed class CompareMetadataCommand : IToolCommand
 {
     public string Name => "Compare-Metadata";
     public string Description => "Compares metadata for an object between two environments.";
+    public string Usage => "Usage: Compare-Metadata -Object <entity|optionset|webresource|securityrole|environmentvariable> -Name <logicalName> -Source <name> -Target <name>";
 
+    [CommandArgument(
+        "Object",
+        Aliases = new[] { "ObjectType" },
+        Required = true,
+        AllowedValues = new[]
+        {
+            "entity",
+            "optionset",
+            "webresource",
+            "securityrole",
+            "environmentvariable"
+        })]
+    [CommandArgument("Name", Aliases = new[] { "ObjectName" }, Required = true)]
+    [CommandArgument("Source", Aliases = new[] { "SourceEnvironment" }, Required = true)]
+    [CommandArgument("Target", Aliases = new[] { "TargetEnvironment" }, Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        var objectType = ReadArgument(arguments, "Object", "ObjectType");
-        var objectName = ReadArgument(arguments, "Name", "ObjectName");
-        var sourceEnvironmentName = ReadArgument(arguments, "Source", "SourceEnvironment");
-        var targetEnvironmentName = ReadArgument(arguments, "Target", "TargetEnvironment");
-
-        if (string.IsNullOrWhiteSpace(objectType)
-            || string.IsNullOrWhiteSpace(objectName)
-            || string.IsNullOrWhiteSpace(sourceEnvironmentName)
-            || string.IsNullOrWhiteSpace(targetEnvironmentName))
-        {
-            await context.Output.WriteLineAsync("Usage: Compare-Metadata -Object <entity|optionset|webresource|securityrole|environmentvariable> -Name <logicalName> -Source <name> -Target <name>");
-            return 1;
-        }
+        arguments.TryGetValue<string>(out var objectType, "Object", "ObjectType");
+        arguments.TryGetValue<string>(out var objectName, "Name", "ObjectName");
+        arguments.TryGetValue<string>(out var sourceEnvironmentName, "Source", "SourceEnvironment");
+        arguments.TryGetValue<string>(out var targetEnvironmentName, "Target", "TargetEnvironment");
 
         var normalizedObjectType = NormalizeObjectType(objectType);
-        if (normalizedObjectType is null)
-        {
-            await context.Output.WriteLineAsync($"Unsupported ObjectType '{objectType}'. Supported values: entity, optionset, webresource, securityrole, environmentvariable.");
-            return 1;
-        }
 
         if (sourceEnvironmentName.Equals(targetEnvironmentName, StringComparison.OrdinalIgnoreCase))
         {
@@ -76,20 +78,7 @@ public sealed class CompareMetadataCommand : IToolCommand
         return 0;
     }
 
-    private static string? ReadArgument(IReadOnlyDictionary<string, string> arguments, params string[] keys)
-    {
-        foreach (var key in keys)
-        {
-            if (arguments.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
-            {
-                return value;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? NormalizeObjectType(string objectType)
+    private static string NormalizeObjectType(string objectType)
     {
         var normalized = objectType.Trim().ToLowerInvariant();
         return normalized switch
@@ -99,7 +88,7 @@ public sealed class CompareMetadataCommand : IToolCommand
             "webresource" or "webresources" => "webresource",
             "securityrole" or "secruityrole" or "role" => "securityrole",
             "environmentvariable" or "environmentvariables" or "envvar" => "environmentvariable",
-            _ => null
+            _ => normalized
         };
     }
 

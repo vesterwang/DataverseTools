@@ -6,6 +6,7 @@ public sealed class ListCommandCommand : IToolCommand
 {
     public string Name => "List-Command";
     public string Description => "Lists active and disabled commands.";
+    public string Usage => "Usage: List-Command";
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {

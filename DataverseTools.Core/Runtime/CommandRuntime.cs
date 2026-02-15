@@ -88,6 +88,12 @@ public sealed class CommandRuntime
 
         try
         {
+            if (!CommandArgumentValidator.TryValidate(command, parseResult.Value.arguments, out var validationError))
+            {
+                await context.Output.WriteLineAsync(validationError!);
+                return 1;
+            }
+
             await WriteTargetEnvironmentAsync(command.Name);
             return await command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken);
         }

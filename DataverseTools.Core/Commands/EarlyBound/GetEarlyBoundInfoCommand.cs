@@ -6,6 +6,7 @@ public sealed class GetEarlyBoundInfoCommand : IToolCommand
 {
     public string Name => "Get-EarlyBoundInfo";
     public string Description => "Shows early-bound context types for active environment.";
+    public string Usage => "Usage: Get-EarlyBoundInfo";
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {

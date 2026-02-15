@@ -6,14 +6,12 @@ public sealed class QueryCommandCommand : IToolCommand
 {
     public string Name => "Query-Command";
     public string Description => "Queries command names by keyword.";
+    public string Usage => "Usage: Query-Command -Name <text>";
 
+    [CommandArgument("Name", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        if (!arguments.TryGetValue("Name", out var query) || string.IsNullOrWhiteSpace(query))
-        {
-            await context.Output.WriteLineAsync("Usage: Query-Command -Name <text>");
-            return 1;
-        }
+        arguments.TryGetValue<string>(out var query, "Name");
 
         var activeMatches = context.Commands
             .Where(command => command.Name.Contains(query, StringComparison.OrdinalIgnoreCase))

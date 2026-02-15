@@ -33,7 +33,7 @@ public class BuiltInModuleTests
         var runtime = CreateRuntime(configuration, new EnvironmentSession(), output, out var store);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Add-Environment -Name dev -Url https://org.crm.dynamics.com", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("Add-Environment -Name dev -Url https://org.crm.dynamics.com -ConnectionString AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         Assert.Single(configuration.Environments);
@@ -197,7 +197,7 @@ public class BuiltInModuleTests
         var exitCode = await runtime.ExecuteAsync("Compare-Metadata -Object pluginassembly -Name sample -Source dev -Target test", CancellationToken.None);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("Unsupported ObjectType", output.ToString());
+        Assert.Contains("Argument '-Object' must be one of:", output.ToString());
     }
 
     [Fact]
@@ -223,9 +223,7 @@ public class BuiltInModuleTests
 
     [Theory]
     [InlineData("securityrole")]
-    [InlineData("secruityrole")]
     [InlineData("environmentvariable")]
-    [InlineData("envvar")]
     public async Task CompareMetadata_NewObjectTypes_SameEnvironment_AreSupported(string objectType)
     {
         var output = new StringWriter();

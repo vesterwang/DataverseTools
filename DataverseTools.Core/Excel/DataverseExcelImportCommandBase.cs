@@ -9,16 +9,17 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
 {
     private readonly ExcelWorkbookParser _excelParser = new();
 
-    protected virtual string Usage => $"Usage: {Name} -Path <xlsxPath> [-SheetName <name>] [-StartRowNumber <number>] [-HasHeader <true|false>] {BatchOptionsUsage}";
+    public virtual string Usage => $"Usage: {Name} -Path <xlsxPath> [-SheetName <name>] [-StartRowNumber <number>] [-HasHeader <true|false>] {BatchOptionsUsage}";
     protected virtual string NoRowsMessage => "No rows found in worksheet.";
 
+    [CommandArgument("Path", Required = true)]
+    [CommandArgument("StartRowNumber", ValueType = typeof(int), Min = 1)]
+    [CommandArgument("HasHeader", ValueType = typeof(bool))]
+    [CommandArgument("BatchSize", ValueType = typeof(int), Min = 1, Max = 1000)]
+    [CommandArgument("NoBatch", ValueType = typeof(bool))]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        if (!arguments.TryGetValue("Path", out var excelPath) || string.IsNullOrWhiteSpace(excelPath))
-        {
-            await context.Output.WriteLineAsync(Usage);
-            return 1;
-        }
+        arguments.TryGetValue<string>(out var excelPath, "Path");
 
         if (!File.Exists(excelPath))
         {
@@ -26,27 +27,13 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
             return 1;
         }
 
-        arguments.TryGetValue("SheetName", out var sheetName);
+        arguments.TryGetValue<string>(out var sheetName, "SheetName");
 
-        var startRowNumber = 1;
-        if (arguments.TryGetValue("StartRowNumber", out var startRowValue) && !string.IsNullOrWhiteSpace(startRowValue))
-        {
-            if (!int.TryParse(startRowValue, out startRowNumber) || startRowNumber < 1)
-            {
-                await context.Output.WriteLineAsync("StartRowNumber must be an integer >= 1.");
-                return 1;
-            }
-        }
+        var startRowNumber = arguments.TryGetValue<int>(out var parsedStartRowNumber, "StartRowNumber")
+            ? parsedStartRowNumber
+            : 1;
 
-        var hasHeader = true;
-        if (arguments.TryGetValue("HasHeader", out var hasHeaderValue) && !string.IsNullOrWhiteSpace(hasHeaderValue))
-        {
-            if (!bool.TryParse(hasHeaderValue, out hasHeader))
-            {
-                await context.Output.WriteLineAsync("HasHeader must be true or false.");
-                return 1;
-            }
-        }
+        var hasHeader = !arguments.TryGetValue<bool>(out var parsedHasHeader, "HasHeader") || parsedHasHeader;
 
         ExcelDocument excelDocument;
         try

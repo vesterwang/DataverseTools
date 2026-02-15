@@ -7,6 +7,7 @@ public sealed class ConnectEnvironmentCommand : IToolCommand
 {
     public string Name => "Connect-Environment";
     public string Description => "Connects to active environment and validates authentication.";
+    public string Usage => "Usage: Connect-Environment";
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {

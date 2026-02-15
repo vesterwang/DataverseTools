@@ -27,16 +27,9 @@ public abstract class DataverseEntityImportCommandBase
         var serviceClient = await context.GetOrCreateConnectionAsync(cancellationToken);
 
         var useBatch = ShouldUseBatch(arguments);
-        var batchSize = DefaultBatchSize;
-
-        if (arguments.TryGetValue("BatchSize", out var batchSizeValue) && !string.IsNullOrWhiteSpace(batchSizeValue))
-        {
-            if (!int.TryParse(batchSizeValue, out batchSize) || batchSize < 1 || batchSize > MaxBatchSize)
-            {
-                await context.Output.WriteLineAsync($"BatchSize must be an integer between 1 and {MaxBatchSize}.");
-                return 1;
-            }
-        }
+        var batchSize = arguments.TryGetValue<int>(out var parsedBatchSize, "BatchSize")
+            ? parsedBatchSize
+            : DefaultBatchSize;
 
         var importMethodOverridden = IsOverridden(nameof(ImportEntityAsync));
         var buildRequestMethodOverridden = IsOverridden(nameof(BuildImportRequest));
@@ -180,8 +173,7 @@ public abstract class DataverseEntityImportCommandBase
 
     private bool ShouldUseBatch(IReadOnlyDictionary<string, string> arguments)
     {
-        if (arguments.TryGetValue("NoBatch", out var noBatchValue)
-            && bool.TryParse(noBatchValue, out var noBatch)
+        if (arguments.TryGetValue<bool>(out var noBatch, "NoBatch")
             && noBatch)
         {
             return false;

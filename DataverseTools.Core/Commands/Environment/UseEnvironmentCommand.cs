@@ -6,14 +6,12 @@ public sealed class UseEnvironmentCommand : IToolCommand
 {
     public string Name => "Use-Environment";
     public string Description => "Sets active environment and saves it as default.";
+    public string Usage => "Usage: Use-Environment -Name <name>";
 
+    [CommandArgument("Name", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        if (!arguments.TryGetValue("Name", out var name) || string.IsNullOrWhiteSpace(name))
-        {
-            await context.Output.WriteLineAsync("Usage: Use-Environment -Name <name>");
-            return 1;
-        }
+        arguments.TryGetValue<string>(out var name, "Name");
 
         var exists = context.Configuration.Environments.Any(env => env.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (!exists)

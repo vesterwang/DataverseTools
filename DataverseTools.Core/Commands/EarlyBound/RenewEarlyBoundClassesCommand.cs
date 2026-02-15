@@ -8,6 +8,7 @@ public sealed class RenewEarlyBoundClassesCommand : IToolCommand
 
     public string Name => "Renew-EarlyBoundClasses";
     public string Description => "Alias of Generate-EarlyBoundClasses for renewing early-bound classes.";
+    public string Usage => "Usage: Renew-EarlyBoundClasses";
 
     public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {

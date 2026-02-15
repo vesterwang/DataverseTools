@@ -9,19 +9,21 @@ public sealed class DeleteCommandCommand : IToolCommand
         "Get-Command",
         "List-Command",
         "Query-Command",
-        "Delete-Command"
+        "Delete-Command",
+        "Add-Environment",
+        "Connect-Environment",
+        "Use-Environment",
+        "Get-Environment"
     };
 
     public string Name => "Delete-Command";
     public string Description => "Disables a command so it is removed from active command list.";
+    public string Usage => "Usage: Delete-Command -Name <Verb-Noun>";
 
+    [CommandArgument("Name", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        if (!arguments.TryGetValue("Name", out var commandName) || string.IsNullOrWhiteSpace(commandName))
-        {
-            await context.Output.WriteLineAsync("Usage: Delete-Command -Name <Verb-Noun>");
-            return 1;
-        }
+        arguments.TryGetValue<string>(out var commandName, "Name");
 
         if (ProtectedCommands.Contains(commandName))
         {

@@ -1,4 +1,5 @@
 using DataverseTools.Core.Excel;
+using DataverseTools.Core.Import;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
@@ -14,18 +15,10 @@ public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommand
 
     protected override Task ValidateDocumentAsync(ExcelDocument excelDocument, CommandContext context, CancellationToken cancellationToken)
     {
-        if (!excelDocument.HasHeader)
-        {
-            return Task.CompletedTask;
-        }
-
-        var hasNameColumn = excelDocument.Headers
-            .Any(header => header.Equals("name", StringComparison.OrdinalIgnoreCase));
-
-        if (!hasNameColumn)
-        {
-            throw new InvalidOperationException("Missing required worksheet column: name");
-        }
+        DataverseImportValidation.EnsureRequiredColumns(
+            excelDocument.HasHeader,
+            excelDocument.Headers,
+            ["name"]);
 
         return Task.CompletedTask;
     }

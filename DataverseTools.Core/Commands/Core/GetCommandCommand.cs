@@ -6,10 +6,11 @@ public sealed class GetCommandCommand : IToolCommand
 {
     public string Name => "Get-Command";
     public string Description => "Lists all available commands.";
+    public string Usage => "Usage: Get-Command [-Category <name>]";
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        var categoryFilter = arguments.TryGetValue("Category", out var requestedCategory)
+        var categoryFilter = arguments.TryGetValue<string>(out var requestedCategory, "Category")
             ? requestedCategory
             : null;
 

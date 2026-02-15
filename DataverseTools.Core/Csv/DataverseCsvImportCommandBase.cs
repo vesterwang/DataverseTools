@@ -9,16 +9,17 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
 {
     private readonly CsvParser _csvParser = new();
 
-    protected virtual string Usage => $"Usage: {Name} -Path <csvPath> [-Delimiter <char>] [-HasHeader <true|false>] {BatchOptionsUsage}";
+    public virtual string Usage => $"Usage: {Name} -Path <csvPath> [-Delimiter <char>] [-HasHeader <true|false>] {BatchOptionsUsage}";
     protected virtual string NoRowsMessage => "No CSV rows found.";
 
+    [CommandArgument("Path", Required = true)]
+    [CommandArgument("Delimiter", ValueType = typeof(char))]
+    [CommandArgument("HasHeader", ValueType = typeof(bool))]
+    [CommandArgument("BatchSize", ValueType = typeof(int), Min = 1, Max = 1000)]
+    [CommandArgument("NoBatch", ValueType = typeof(bool))]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        if (!arguments.TryGetValue("Path", out var csvPath) || string.IsNullOrWhiteSpace(csvPath))
-        {
-            await context.Output.WriteLineAsync(Usage);
-            return 1;
-        }
+        arguments.TryGetValue<string>(out var csvPath, "Path");
 
         if (!File.Exists(csvPath))
         {
@@ -26,27 +27,11 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
             return 1;
         }
 
-        var delimiter = ',';
-        if (arguments.TryGetValue("Delimiter", out var delimiterValue) && !string.IsNullOrWhiteSpace(delimiterValue))
-        {
-            if (delimiterValue.Length != 1)
-            {
-                await context.Output.WriteLineAsync("Delimiter must be a single character.");
-                return 1;
-            }
+        var delimiter = arguments.TryGetValue<char>(out var parsedDelimiter, "Delimiter")
+            ? parsedDelimiter
+            : ',';
 
-            delimiter = delimiterValue[0];
-        }
-
-        var hasHeader = true;
-        if (arguments.TryGetValue("HasHeader", out var hasHeaderValue) && !string.IsNullOrWhiteSpace(hasHeaderValue))
-        {
-            if (!bool.TryParse(hasHeaderValue, out hasHeader))
-            {
-                await context.Output.WriteLineAsync("HasHeader must be true or false.");
-                return 1;
-            }
-        }
+        var hasHeader = !arguments.TryGetValue<bool>(out var parsedHasHeader, "HasHeader") || parsedHasHeader;
 
         CsvDocument csvDocument;
         try

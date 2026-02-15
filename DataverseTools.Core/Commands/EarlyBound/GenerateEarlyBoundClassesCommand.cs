@@ -9,30 +9,34 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
 {
     public string Name => "Generate-EarlyBoundClasses";
     public string Description => "Generates or renews early-bound classes using CrmSvcUtil.exe.";
+    public string Usage => "Usage: Generate-EarlyBoundClasses -Out <path> [-Namespace <namespace>] [-ServiceContextName <name>] [-EntityNamesFilter <comma-separated>] [-GenerateGlobalOptionSets] [-ToolPath <CrmSvcUtil.exe path>] [-Force]";
 
+    [CommandArgument("Force", ValueType = typeof(bool))]
+    [CommandArgument("GenerateGlobalOptionSets", ValueType = typeof(bool))]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
         var environment = context.GetRequiredActiveEnvironment();
         var profile = environment.EarlyBoundGeneration;
 
-        var outputFile = TryGetValue(arguments, "Out")
-            ?? TryGetValue(arguments, "OutputFile")
-            ?? profile.OutputFile;
+        arguments.TryGetValue<string>(out var outputFile, "Out", "OutputFile");
+        outputFile ??= profile.OutputFile;
         if (string.IsNullOrWhiteSpace(outputFile))
         {
-            await context.Output.WriteLineAsync("Usage: Generate-EarlyBoundClasses -Out <path> [-Namespace <namespace>] [-ServiceContextName <name>] [-EntityNamesFilter <comma-separated>] [-GenerateGlobalOptionSets] [-ToolPath <CrmSvcUtil.exe path>] [-Force]");
+            await context.Output.WriteLineAsync(Usage);
             await context.Output.WriteLineAsync("Tip: after first successful generation, Renew-EarlyBoundClasses can run without arguments.");
             return 1;
         }
 
         var outputFilePath = Path.GetFullPath(outputFile, System.Environment.CurrentDirectory);
-        if (File.Exists(outputFilePath) && !HasSwitch(arguments, "Force"))
+        var forceOverwrite = arguments.TryGetValue<bool>(out var forceValue, "Force") && forceValue;
+        if (File.Exists(outputFilePath) && !forceOverwrite)
         {
             await context.Output.WriteLineAsync($"Output file already exists: {outputFilePath}. Use -Force to overwrite.");
             return 1;
         }
 
-        var toolPath = TryGetValue(arguments, "ToolPath") ?? profile.ToolPath;
+        arguments.TryGetValue<string>(out var toolPath, "ToolPath");
+        toolPath ??= profile.ToolPath;
         var resolvedToolPath = ResolveCrmSvcUtilPath(toolPath);
         if (resolvedToolPath is null)
         {
@@ -44,19 +48,21 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
 
         toolPath = resolvedToolPath;
 
-        var targetNamespace = TryGetValue(arguments, "Namespace")
-            ?? profile.Namespace
-            ?? environment.EarlyBoundNamespace;
+        arguments.TryGetValue<string>(out var targetNamespace, "Namespace");
+        targetNamespace ??= profile.Namespace ?? environment.EarlyBoundNamespace;
         targetNamespace = !string.IsNullOrWhiteSpace(targetNamespace)
             ? targetNamespace
             : environment.EarlyBoundNamespace ?? "DataverseTools.EarlyBound";
 
-        var serviceContextName = TryGetValue(arguments, "ServiceContextName")
-            ?? profile.ServiceContextName
-            ?? "DataverseContext";
+        arguments.TryGetValue<string>(out var serviceContextName, "ServiceContextName");
+        serviceContextName ??= profile.ServiceContextName ?? "DataverseContext";
 
-        var entityNamesFilter = TryGetValue(arguments, "EntityNamesFilter") ?? profile.EntityNamesFilter;
-        var generateGlobalOptionSets = TryGetBoolean(arguments, "GenerateGlobalOptionSets", profile.GenerateGlobalOptionSets);
+        arguments.TryGetValue<string>(out var entityNamesFilter, "EntityNamesFilter");
+        entityNamesFilter ??= profile.EntityNamesFilter;
+
+        var generateGlobalOptionSets = arguments.TryGetValue<bool>(out var generateGlobalOptionSetsValue, "GenerateGlobalOptionSets")
+            ? generateGlobalOptionSetsValue
+            : profile.GenerateGlobalOptionSets;
 
         var connectionString = ResolveConnectionString(environment);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -168,25 +174,6 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
         }
     }
 
-    private static bool HasSwitch(IReadOnlyDictionary<string, string> arguments, string key)
-    {
-        if (!arguments.TryGetValue(key, out var value))
-        {
-            return false;
-        }
-
-        return value.Equals("true", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("1", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("yes", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string? TryGetValue(IReadOnlyDictionary<string, string> arguments, string key)
-    {
-        return arguments.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
-            ? value
-            : null;
-    }
-
     private static string? ResolveCrmSvcUtilPath(string? candidatePath)
     {
         if (!string.IsNullOrWhiteSpace(candidatePath))
@@ -261,30 +248,6 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
         }
 
         return null;
-    }
-
-    private static bool TryGetBoolean(IReadOnlyDictionary<string, string> arguments, string key, bool fallback)
-    {
-        if (!arguments.TryGetValue(key, out var value))
-        {
-            return fallback;
-        }
-
-        if (value.Equals("true", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("1", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("yes", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (value.Equals("false", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("0", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("no", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return fallback;
     }
 
     private static string ResolveConnectionString(EnvironmentDefinition environment)

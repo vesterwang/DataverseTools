@@ -1,4 +1,5 @@
 using DataverseTools.Core.Csv;
+using DataverseTools.Core.Import;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
@@ -14,18 +15,10 @@ public sealed class ImportAccountsFromCsvCommand : DataverseCsvImportCommandBase
 
     protected override Task ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)
     {
-        if (!csvDocument.HasHeader)
-        {
-            return Task.CompletedTask;
-        }
-
-        var hasNameColumn = csvDocument.Headers
-            .Any(header => header.Equals("name", StringComparison.OrdinalIgnoreCase));
-
-        if (!hasNameColumn)
-        {
-            throw new InvalidOperationException("Missing required CSV column: name");
-        }
+        DataverseImportValidation.EnsureRequiredColumns(
+            csvDocument.HasHeader,
+            csvDocument.Headers,
+            ["name"]);
 
         return Task.CompletedTask;
     }
