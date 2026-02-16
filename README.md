@@ -180,7 +180,12 @@ Each CLI session now writes command logs to `./logs` in the current working dire
 
 ## Plugin Model
 
-Drop plugin DLLs into `plugins` under the current working directory. Any type implementing `IToolModule` is auto-loaded.
+Drop plugin DLLs into `plugins` under the current working directory.
+
+Plugin discovery supports both patterns:
+
+- explicit modules: any type implementing `IToolModule` is auto-loaded.
+- type-based commands: if no module type is found, any type implementing `IToolCommand` in the plugin assembly is auto-discovered.
 
 See `docs/EXTENDING.md` and `DataverseTools.Plugin.Sample`.
 
