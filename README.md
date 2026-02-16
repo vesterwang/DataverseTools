@@ -158,6 +158,22 @@ Import-Solution -Path .\export\contoso_core.zip
 Deploy-Solution -UniqueName contoso_core -Source dev -Destination test -Managed true -Path .\export\contoso_core_managed.zip
 ```
 
+## Organization Settings Management
+
+Manage OrgDBOrgSettings entries stored on the Dataverse `organization` table.
+
+- `List-OrganizationSetting` - lists OrgDBOrgSettings keys and values.
+- `Get-OrganizationSetting -Name <settingName>` - gets one OrgDBOrgSettings value.
+- `Update-OrganizationSetting -Name <settingName> -Value <settingValue>` - updates or adds one OrgDBOrgSettings value.
+
+Examples:
+
+```text
+List-OrganizationSetting
+Get-OrganizationSetting -Name CreateSPFoldersUsingNameandGuid
+Update-OrganizationSetting -Name CreateSPFoldersUsingNameandGuid -Value false
+```
+
 ## Troubleshooting Connection Issues
 
 - Keep the full `-ConnectionString` value inside quotes.

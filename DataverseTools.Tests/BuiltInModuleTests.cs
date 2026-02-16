@@ -25,6 +25,9 @@ public class BuiltInModuleTests
         Assert.Contains("Renew-EarlyBoundClasses", text);
         Assert.Contains("List-Solution", text);
         Assert.Contains("Deploy-Solution", text);
+        Assert.Contains("List-OrganizationSetting", text);
+        Assert.Contains("Get-OrganizationSetting", text);
+        Assert.Contains("Update-OrganizationSetting", text);
     }
 
     [Fact]
