@@ -2,6 +2,20 @@
 
 Open source, PowerShell-style CLI for Dynamics 365 / Dataverse administrators.
 
+## Who This Is For
+
+DataverseTools is designed for advanced Dynamics 365 / Dataverse administrators and technical teams who prefer CLI-style operations over portal-only workflows.
+
+It is especially useful when you need repeatable operational control that is hard to achieve in the Power Platform admin UI alone.
+
+Key advantages:
+
+- scriptable and repeatable admin operations across environments
+- reusable command sequences for deployment and support runbooks
+- lower maintenance effort by standardizing operational workflows
+- easier automation in CI/CD and scheduled jobs
+- extensibility through custom plugin commands
+
 ## Goals
 
 - **Multiple environments**: store and switch between DEV/TEST/PROD definitions.
@@ -122,6 +136,45 @@ When the command catalog grows, use these management commands:
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
+Command typo handling:
+
+- if one close command name is found, DataverseTools auto-routes to that command
+- if multiple close matches exist, DataverseTools prints suggestions (Git-style) so you can choose the intended command
+
+## Batch Jobs
+
+Run multiple commands from a script file using:
+
+- `Invoke-Batch -Path <scriptPath> [-ContinueOnError <true|false>] [-WhatIf <true|false>]`
+
+Script format:
+
+- one command per line
+- blank lines are ignored
+- lines starting with `#` are comments
+
+Example script (`.\jobs\deploy.txt`):
+
+```text
+# export from dev
+Use-Environment -Name dev
+Connect-Environment
+Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip
+
+# import to test
+Use-Environment -Name test
+Connect-Environment
+Import-Solution -Path .\export\contoso_core.zip
+```
+
+Run examples:
+
+```text
+Invoke-Batch -Path .\jobs\deploy.txt
+Invoke-Batch -Path .\jobs\deploy.txt -ContinueOnError true
+Invoke-Batch -Path .\jobs\deploy.txt -WhatIf true
+```
+
 ## Metadata Comparison
 
 Use `Compare-Metadata` to compare selected object metadata across two environments.
@@ -156,6 +209,22 @@ Get-Solution -UniqueName contoso_core
 Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip
 Import-Solution -Path .\export\contoso_core.zip
 Deploy-Solution -UniqueName contoso_core -Source dev -Destination test -Managed true -Path .\export\contoso_core_managed.zip
+```
+
+## Organization Settings Management
+
+Manage OrgDBOrgSettings entries stored on the Dataverse `organization` table.
+
+- `List-OrganizationSetting` - lists OrgDBOrgSettings keys and values.
+- `Get-OrganizationSetting -Name <settingName>` - gets one OrgDBOrgSettings value.
+- `Update-OrganizationSetting -Name <settingName> -Value <settingValue>` - updates or adds one OrgDBOrgSettings value.
+
+Examples:
+
+```text
+List-OrganizationSetting
+Get-OrganizationSetting -Name CreateSPFoldersUsingNameandGuid
+Update-OrganizationSetting -Name CreateSPFoldersUsingNameandGuid -Value false
 ```
 
 ## Troubleshooting Connection Issues
@@ -214,6 +283,66 @@ Sample plugin export command:
 ```text
 Export-AccountsToCsv -Path .\exports\active-accounts.csv
 ```
+
+## Create Plugin Commands
+
+Use plugins when you want custom commands without modifying built-in command code.
+
+1. Create a plugin project and reference `DataverseTools.Core`:
+
+```powershell
+dotnet new classlib -n DataverseTools.Plugin.MyTools -f net8.0
+dotnet add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj reference DataverseTools.Core/DataverseTools.Core.csproj
+dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
+```
+
+2. Add a command class in your plugin project (for example `Commands/GetPluginHealthCommand.cs`):
+
+```csharp
+using DataverseTools.Core.Runtime;
+
+namespace DataverseTools.Plugin.MyTools.Commands;
+
+public sealed class GetPluginHealthCommand : IToolCommand
+{
+    public string Name => "Get-PluginHealth";
+    public string Description => "Checks plugin wiring and active environment selection.";
+    public string Usage => "Usage: Get-PluginHealth";
+
+    public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        var environment = context.GetActiveEnvironment();
+        if (environment is null)
+        {
+            await context.Output.WriteLineAsync("No active environment selected.");
+            return 1;
+        }
+
+        await context.Output.WriteLineAsync($"Plugin healthy. Active environment: {environment.Name}");
+        return 0;
+    }
+}
+```
+
+3. Build and deploy plugin DLL:
+
+```powershell
+dotnet build DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
+Copy-Item DataverseTools.Plugin.MyTools/bin/Debug/net8.0/DataverseTools.Plugin.MyTools.dll .\plugins\
+```
+
+4. Start CLI and verify command discovery:
+
+```text
+Get-Command -Category Plugins.Commands
+Get-PluginHealth
+```
+
+Notes:
+
+- You can expose commands through `IToolModule` or rely on type-based `IToolCommand` discovery.
+- For Dataverse access inside plugin commands, use `await context.GetOrCreateConnectionAsync(cancellationToken)`.
+- See `docs/EXTENDING.md` and `DataverseTools.Plugin.Sample` for additional patterns.
 
 ## AI Friendly Development
 

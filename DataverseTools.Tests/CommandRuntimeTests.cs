@@ -21,6 +21,43 @@ public class CommandRuntimeTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_UnknownCommand_WithSingleFuzzyMatch_ExecutesMatchedCommand()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new TestCommandModule("Get-Environment", async (_, _, _) =>
+        {
+            await output.WriteLineAsync("fuzzy-command-executed");
+            return 0;
+        }));
+
+        var exitCode = await runtime.ExecuteAsync("Get-Environmnt", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        var text = output.ToString();
+        Assert.Contains("Command 'Get-Environmnt' not found. Using 'Get-Environment'.", text);
+        Assert.Contains("fuzzy-command-executed", text);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UnknownCommand_WithMultipleFuzzyMatches_SuggestsCommands()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new TestCommandModule("Get-Environment", (_, _, _) => Task.FromResult(0)));
+        runtime.RegisterModule(new TestCommandModule("Get-Command", (_, _, _) => Task.FromResult(0)));
+
+        var exitCode = await runtime.ExecuteAsync("Get", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        var text = output.ToString();
+        Assert.Contains("Command 'Get' not found.", text);
+        Assert.Contains("Did you mean one of these?", text);
+        Assert.Contains("Get-Environment", text);
+        Assert.Contains("Get-Command", text);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_TargetingCommand_WritesNotSelectedBanner()
     {
         var output = new StringWriter();
