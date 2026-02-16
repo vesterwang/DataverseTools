@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DataverseTools.Core\DataverseTools.Core.csproj" />
+    <ProjectReference Include="..\DataverseTools.Plugin.Sample\DataverseTools.Plugin.Sample.csproj" />
   </ItemGroup>
 
 </Project>

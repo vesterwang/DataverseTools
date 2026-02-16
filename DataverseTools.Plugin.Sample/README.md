@@ -17,6 +17,7 @@ The command made available by this plugin is:
 - `Get-WhoAmI`
 - `Import-AccountsFromCsv`
 - `Import-AccountsFromExcel`
+- `Export-AccountsToCsv`
 
 ## CSV import demo
 
@@ -81,3 +82,19 @@ Arguments:
 - `-HasHeader` (optional): defaults to `true`.
 
 Shared string cells are resolved through `SharedStringTablePart` automatically.
+
+## CSV export demo (LINQ)
+
+`Export-AccountsToCsv` uses a LINQ query against Dataverse to export **active accounts** to a CSV file.
+
+Usage:
+
+```text
+Export-AccountsToCsv -Path .\data\active-accounts.csv
+Export-AccountsToCsv -Path .\data\active-accounts.csv -Delimiter ;
+```
+
+Arguments:
+
+- `-Path` (required): output CSV file path.
+- `-Delimiter` (optional): CSV delimiter character. Defaults to `,`.
