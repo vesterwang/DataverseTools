@@ -1,6 +1,11 @@
 # Extending DataverseTools
 
-Create a class library that references `DataverseTools.Core` and implement `IToolModule`.
+Create a class library that references `DataverseTools.Core`.
+
+You can expose commands using either pattern:
+
+- Implement `IToolModule` and return command instances explicitly.
+- Or add command classes implementing `IToolCommand`; they are auto-discovered when no module type exists in the plugin assembly.
 
 ## Minimal module
 
@@ -43,40 +48,34 @@ dotnet add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj re
 dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
 ```
 
-Add `MyToolsModule.cs`:
+Add `Commands/GetPluginHealthCommand.cs`:
 
 ```csharp
 using DataverseTools.Core.Runtime;
 
-namespace DataverseTools.Plugin.MyTools;
+namespace DataverseTools.Plugin.MyTools.Commands;
 
-public sealed class MyToolsModule : IToolModule
+public sealed class GetPluginHealthCommand : IToolCommand
 {
-    public IEnumerable<IToolCommand> GetCommands()
-    {
-        yield return new GetPluginHealthCommand();
-    }
+    public string Name => "Get-PluginHealth";
+    public string Description => "Checks plugin wiring and active environment selection.";
 
-    private sealed class GetPluginHealthCommand : IToolCommand
+    public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        public string Name => "Get-PluginHealth";
-        public string Description => "Checks plugin wiring and active environment selection.";
-
-        public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        var environment = context.GetActiveEnvironment();
+        if (environment is null)
         {
-            var environment = context.GetActiveEnvironment();
-            if (environment is null)
-            {
-                await context.Output.WriteLineAsync("No active environment selected.");
-                return 1;
-            }
-
-            await context.Output.WriteLineAsync($"Plugin healthy. Active environment: {environment.Name}");
-            return 0;
+            await context.Output.WriteLineAsync("No active environment selected.");
+            return 1;
         }
+
+        await context.Output.WriteLineAsync($"Plugin healthy. Active environment: {environment.Name}");
+        return 0;
     }
 }
 ```
+
+If you need custom command wiring, you can still implement `IToolModule`.
 
 Build and copy the plugin DLL to `plugins` folder, then run `Get-Command -Category Plugins.Commands` or `Get-Command -Category Plugins.Import`.
 

@@ -1,4 +1,5 @@
 using System.Reflection;
+using DataverseTools.Core.Commands;
 
 namespace DataverseTools.Core.Runtime;
 
@@ -39,7 +40,10 @@ public static class PluginLoader
     {
         var moduleType = typeof(IToolModule);
         var concreteTypes = assembly.GetTypes()
-            .Where(type => moduleType.IsAssignableFrom(type) && type is { IsClass: true, IsAbstract: false });
+            .Where(type => moduleType.IsAssignableFrom(type) && type is { IsClass: true, IsAbstract: false })
+            .ToArray();
+
+        var hasLoadedModule = false;
 
         foreach (var concreteType in concreteTypes)
         {
@@ -55,8 +59,27 @@ public static class PluginLoader
 
             if (module is not null)
             {
+                hasLoadedModule = true;
                 yield return module;
             }
+        }
+
+        if (hasLoadedModule)
+        {
+            yield break;
+        }
+
+        var hasCommandTypes = assembly.GetTypes()
+            .Any(type =>
+                !type.IsAbstract
+                && !type.IsInterface
+                && type.IsClass
+                && typeof(IToolCommand).IsAssignableFrom(type)
+                && type.GetConstructor(Type.EmptyTypes) is not null);
+
+        if (hasCommandTypes)
+        {
+            yield return new BuiltInModule(assembly);
         }
     }
 }
