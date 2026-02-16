@@ -1,5 +1,6 @@
 using DataverseTools.Core.Configuration;
 using DataverseTools.Core.Dataverse;
+using System.Diagnostics;
 
 namespace DataverseTools.Core.Runtime;
 
@@ -11,12 +12,14 @@ public sealed class CommandRuntime
         "Get-Environment",
         "Add-Environment",
         "Use-Environment",
-        "Compare-Metadata"
+        "Compare-Metadata",
+        "Deploy-Solution"
     };
 
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
     private readonly CommandContext context;
     private readonly HashSet<string> disabledCommands;
+    private readonly TimeSpan progressIndicatorInterval;
 
     public CommandRuntime(
         EnvironmentSession session,
@@ -24,7 +27,8 @@ public sealed class CommandRuntime
         IConfigurationStore configurationStore,
         IConnectionFactory connectionFactory,
         EarlyBoundInspector earlyBoundInspector,
-        TextWriter output)
+        TextWriter output,
+        TimeSpan? progressIndicatorInterval = null)
     {
         context = new CommandContext(
             session,
@@ -35,6 +39,7 @@ public sealed class CommandRuntime
             output);
 
         disabledCommands = new HashSet<string>(configuration.DisabledCommands, StringComparer.OrdinalIgnoreCase);
+        this.progressIndicatorInterval = progressIndicatorInterval ?? TimeSpan.FromSeconds(10);
         context.UnregisterCommandHandler = TryUnregisterCommand;
         context.IsCommandRegisteredHandler = IsCommandRegistered;
     }
@@ -95,7 +100,10 @@ public sealed class CommandRuntime
             }
 
             await WriteTargetEnvironmentAsync(command.Name);
-            return await command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken);
+            return await ExecuteWithProgressIndicatorAsync(
+                command.Name,
+                () => command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken),
+                cancellationToken);
         }
         catch (Exception exception)
         {
@@ -119,6 +127,40 @@ public sealed class CommandRuntime
         }
 
         await context.Output.WriteLineAsync($"Target environment: {environment.Name} ({environment.Url})");
+    }
+
+    private async Task<int> ExecuteWithProgressIndicatorAsync(string commandName, Func<Task<int>> executeCommand, CancellationToken cancellationToken)
+    {
+        using var progressCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var progressTask = WriteProgressIndicatorAsync(commandName, progressCts.Token);
+
+        try
+        {
+            return await executeCommand();
+        }
+        finally
+        {
+            progressCts.Cancel();
+            try
+            {
+                await progressTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    private async Task WriteProgressIndicatorAsync(string commandName, CancellationToken cancellationToken)
+    {
+        var stopwatch = Stopwatch.StartNew();
+
+        while (true)
+        {
+            await Task.Delay(progressIndicatorInterval, cancellationToken);
+            var elapsedSeconds = Math.Floor(stopwatch.Elapsed.TotalSeconds);
+            await context.Output.WriteLineAsync($"Processing '{commandName}'... elapsed {elapsedSeconds:0}s");
+        }
     }
 
     private static (string commandName, Dictionary<string, string> arguments)? Parse(string commandLine)
