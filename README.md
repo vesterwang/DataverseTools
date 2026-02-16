@@ -184,6 +184,12 @@ Drop plugin DLLs into `plugins` under the current working directory. Any type im
 
 See `docs/EXTENDING.md` and `DataverseTools.Plugin.Sample`.
 
+Sample plugin export command:
+
+```text
+Export-AccountsToCsv -Path .\exports\active-accounts.csv
+```
+
 ## AI Friendly Development
 
 This repo includes an AI-first command authoring workflow.
