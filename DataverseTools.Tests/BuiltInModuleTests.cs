@@ -23,6 +23,8 @@ public class BuiltInModuleTests
         var text = output.ToString();
         Assert.Contains("Generate-EarlyBoundClasses", text);
         Assert.Contains("Renew-EarlyBoundClasses", text);
+        Assert.Contains("List-Solution", text);
+        Assert.Contains("Deploy-Solution", text);
     }
 
     [Fact]

@@ -138,6 +138,26 @@ Example:
 Compare-Metadata -Object entity -Name account -Source dev -Target test
 ```
 
+## Solution Management
+
+Manage Dataverse solutions with these commands:
+
+- `List-Solution` - lists solutions in the active environment.
+- `Get-Solution -UniqueName <name>` - shows one solution by unique name.
+- `Export-Solution -UniqueName <name> -Path <zipPath> [-Managed <true|false>]` - exports a solution package.
+- `Import-Solution -Path <zipPath> [-OverwriteUnmanagedCustomizations <true|false>] [-PublishWorkflows <true|false>] [-HoldingSolution <true|false>]` - imports a solution package.
+- `Deploy-Solution -UniqueName <name> -Source <sourceEnv> -Destination <destinationEnv> [-Managed <true|false>] [-Path <exportZipPath>]` - exports from source and imports to destination.
+
+Examples:
+
+```text
+List-Solution
+Get-Solution -UniqueName contoso_core
+Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip
+Import-Solution -Path .\export\contoso_core.zip
+Deploy-Solution -UniqueName contoso_core -Source dev -Destination test -Managed true -Path .\export\contoso_core_managed.zip
+```
+
 ## Troubleshooting Connection Issues
 
 - Keep the full `-ConnectionString` value inside quotes.

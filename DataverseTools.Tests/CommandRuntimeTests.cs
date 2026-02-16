@@ -92,6 +92,23 @@ public class CommandRuntimeTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_LongRunningCommand_WritesProgressIndicator()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output, progressIndicatorInterval: TimeSpan.FromMilliseconds(20));
+        runtime.RegisterModule(new TestCommandModule("Invoke-Long", async (_, _, cancellationToken) =>
+        {
+            await Task.Delay(70, cancellationToken);
+            return 0;
+        }));
+
+        var exitCode = await runtime.ExecuteAsync("Invoke-Long", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Processing 'Invoke-Long'... elapsed", output.ToString());
+    }
+
+    [Fact]
     public async Task ExecuteAsync_AttributeValidation_RequiredArgumentMissing_ReturnsOne()
     {
         var output = new StringWriter();
@@ -138,7 +155,8 @@ public class CommandRuntimeTests
     private static CommandRuntime CreateRuntime(
         ToolsConfiguration? configuration = null,
         EnvironmentSession? session = null,
-        TextWriter? output = null)
+        TextWriter? output = null,
+        TimeSpan? progressIndicatorInterval = null)
     {
         configuration ??= new ToolsConfiguration();
         session ??= new EnvironmentSession();
@@ -150,7 +168,8 @@ public class CommandRuntimeTests
             new InMemoryConfigurationStore(configuration),
             new ThrowingConnectionFactory(),
             new EarlyBoundInspector(),
-            output);
+                output,
+                progressIndicatorInterval);
     }
 
     private sealed class AttributeValidationModule : IToolModule
