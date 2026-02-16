@@ -85,10 +85,32 @@ public sealed class CommandRuntime
             return 0;
         }
 
-        if (!commands.TryGetValue(parseResult.Value.commandName, out var command))
+        var resolvedCommandName = parseResult.Value.commandName;
+        if (!commands.TryGetValue(resolvedCommandName, out var command))
         {
-            await context.Output.WriteLineAsync($"Unknown command '{parseResult.Value.commandName}'. Run Get-Command to list available commands.");
-            return 1;
+            var matches = FuzzyCommandMatcher.FindMatches(resolvedCommandName, commands.Keys);
+            if (matches.Count == 1)
+            {
+                resolvedCommandName = matches[0];
+                command = commands[resolvedCommandName];
+                await context.Output.WriteLineAsync($"Command '{parseResult.Value.commandName}' not found. Using '{resolvedCommandName}'.");
+            }
+            else if (matches.Count > 1)
+            {
+                await context.Output.WriteLineAsync($"Command '{parseResult.Value.commandName}' not found.");
+                await context.Output.WriteLineAsync("Did you mean one of these?");
+                foreach (var match in matches)
+                {
+                    await context.Output.WriteLineAsync($"  {match}");
+                }
+
+                return 1;
+            }
+            else
+            {
+                await context.Output.WriteLineAsync($"Unknown command '{parseResult.Value.commandName}'. Run Get-Command to list available commands.");
+                return 1;
+            }
         }
 
         try
@@ -99,9 +121,9 @@ public sealed class CommandRuntime
                 return 1;
             }
 
-            await WriteTargetEnvironmentAsync(command.Name);
+            await WriteTargetEnvironmentAsync(resolvedCommandName);
             return await ExecuteWithProgressIndicatorAsync(
-                command.Name,
+                resolvedCommandName,
                 () => command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken),
                 cancellationToken);
         }
