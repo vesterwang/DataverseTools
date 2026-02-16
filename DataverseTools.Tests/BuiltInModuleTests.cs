@@ -28,6 +28,7 @@ public class BuiltInModuleTests
         Assert.Contains("List-OrganizationSetting", text);
         Assert.Contains("Get-OrganizationSetting", text);
         Assert.Contains("Update-OrganizationSetting", text);
+        Assert.Contains("Invoke-Batch", text);
     }
 
     [Fact]

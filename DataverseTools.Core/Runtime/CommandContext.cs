@@ -17,6 +17,7 @@ public sealed class CommandContext(
     internal IReadOnlyCollection<IToolCommand> Commands { get; set; } = [];
     internal Func<string, bool>? UnregisterCommandHandler { get; set; }
     internal Func<string, bool>? IsCommandRegisteredHandler { get; set; }
+    internal Func<string, CancellationToken, Task<int>>? ExecuteCommandLineHandler { get; set; }
 
     public EnvironmentSession Session { get; } = session;
     public ToolsConfiguration Configuration { get; } = configuration;
@@ -94,5 +95,15 @@ public sealed class CommandContext(
     public bool IsCommandRegistered(string commandName)
     {
         return IsCommandRegisteredHandler?.Invoke(commandName) ?? false;
+    }
+
+    public Task<int> ExecuteCommandLineAsync(string commandLine, CancellationToken cancellationToken)
+    {
+        if (ExecuteCommandLineHandler is null)
+        {
+            throw new InvalidOperationException("Command execution handler is not available.");
+        }
+
+        return ExecuteCommandLineHandler(commandLine, cancellationToken);
     }
 }

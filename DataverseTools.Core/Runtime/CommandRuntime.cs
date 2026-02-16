@@ -13,7 +13,8 @@ public sealed class CommandRuntime
         "Add-Environment",
         "Use-Environment",
         "Compare-Metadata",
-        "Deploy-Solution"
+        "Deploy-Solution",
+        "Invoke-Batch"
     };
 
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
@@ -42,6 +43,7 @@ public sealed class CommandRuntime
         this.progressIndicatorInterval = progressIndicatorInterval ?? TimeSpan.FromSeconds(10);
         context.UnregisterCommandHandler = TryUnregisterCommand;
         context.IsCommandRegisteredHandler = IsCommandRegistered;
+        context.ExecuteCommandLineHandler = ExecuteAsync;
     }
 
     public IReadOnlyCollection<IToolCommand> RegisteredCommands => commands.Values;

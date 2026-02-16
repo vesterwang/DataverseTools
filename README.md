@@ -141,6 +141,40 @@ Command typo handling:
 - if one close command name is found, DataverseTools auto-routes to that command
 - if multiple close matches exist, DataverseTools prints suggestions (Git-style) so you can choose the intended command
 
+## Batch Jobs
+
+Run multiple commands from a script file using:
+
+- `Invoke-Batch -Path <scriptPath> [-ContinueOnError <true|false>] [-WhatIf <true|false>]`
+
+Script format:
+
+- one command per line
+- blank lines are ignored
+- lines starting with `#` are comments
+
+Example script (`.\jobs\deploy.txt`):
+
+```text
+# export from dev
+Use-Environment -Name dev
+Connect-Environment
+Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip
+
+# import to test
+Use-Environment -Name test
+Connect-Environment
+Import-Solution -Path .\export\contoso_core.zip
+```
+
+Run examples:
+
+```text
+Invoke-Batch -Path .\jobs\deploy.txt
+Invoke-Batch -Path .\jobs\deploy.txt -ContinueOnError true
+Invoke-Batch -Path .\jobs\deploy.txt -WhatIf true
+```
+
 ## Metadata Comparison
 
 Use `Compare-Metadata` to compare selected object metadata across two environments.
