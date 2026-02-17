@@ -106,6 +106,108 @@ public class DataverseCsvExportCommandBaseTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_WithAppendTrue_AppendsToExistingFile()
+    {
+        var output = new StringWriter();
+        var context = CreateContext(output);
+
+        var csvPath = Path.Combine(Path.GetTempPath(), $"dvt-export-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            // Write initial CSV
+            var account1 = new Entity("account") { ["name"] = "First" };
+            var command1 = new TestCsvExportCommand([account1]);
+
+            var exitCode1 = await command1.ExecuteAsync(
+                context,
+                new Dictionary<string, string> { ["Path"] = csvPath },
+                CancellationToken.None);
+
+            Assert.Equal(0, exitCode1);
+
+            // Append to existing CSV
+            var account2 = new Entity("account") { ["name"] = "Second" };
+            var command2 = new TestCsvExportCommand([account2]);
+
+            var exitCode2 = await command2.ExecuteAsync(
+                context,
+                new Dictionary<string, string>
+                {
+                    ["Path"] = csvPath,
+                    ["Append"] = "true"
+                },
+                CancellationToken.None);
+
+            Assert.Equal(0, exitCode2);
+
+            var fileText = await File.ReadAllTextAsync(csvPath);
+            var lines = fileText.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries);
+
+            // Should have header + 2 data rows
+            Assert.True(lines.Length >= 3, $"Expected at least 3 lines, got {lines.Length}");
+            Assert.Contains("First", fileText);
+            Assert.Contains("Second", fileText);
+        }
+        finally
+        {
+            if (File.Exists(csvPath))
+            {
+                File.Delete(csvPath);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAppendFalse_OverwritesExistingFile()
+    {
+        var output = new StringWriter();
+        var context = CreateContext(output);
+
+        var csvPath = Path.Combine(Path.GetTempPath(), $"dvt-export-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            // Write initial CSV
+            var account1 = new Entity("account") { ["name"] = "First" };
+            var command1 = new TestCsvExportCommand([account1]);
+
+            await command1.ExecuteAsync(
+                context,
+                new Dictionary<string, string> { ["Path"] = csvPath },
+                CancellationToken.None);
+
+            // Overwrite with append=false (default)
+            var account2 = new Entity("account") { ["name"] = "Second" };
+            var command2 = new TestCsvExportCommand([account2]);
+
+            await command2.ExecuteAsync(
+                context,
+                new Dictionary<string, string>
+                {
+                    ["Path"] = csvPath,
+                    ["Append"] = "false"
+                },
+                CancellationToken.None);
+
+            var fileText = await File.ReadAllTextAsync(csvPath);
+            var lines = fileText.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries);
+
+            // Should have header + 1 data row (only Second)
+            Assert.True(lines.Length >= 2, $"Expected at least 2 lines, got {lines.Length}");
+            Assert.Contains("Second", fileText);
+            Assert.DoesNotContain("First", fileText);
+        }
+        finally
+        {
+            if (File.Exists(csvPath))
+            {
+                File.Delete(csvPath);
+            }
+        }
+    }
+
     private static CommandContext CreateContext(TextWriter output)
     {
         var configuration = new ToolsConfiguration
