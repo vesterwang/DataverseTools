@@ -81,29 +81,28 @@ dotnet --list-sdks
 
 ## Quick Start
 
-1. Build:
+1. Clone the repo:
 
-```powershell
-dotnet build DataverseTools.sln
+```bash
+git clone https://github.com/vesterwang/DataverseTools.git
+cd DataverseTools
 ```
 
-2. Run shell:
+2. Open the project in VS Code:
 
-```powershell
-dotnet run --project DataverseTools.Cli
+```bash
+code .
 ```
 
-CLI help and version:
+3. Press `F5` to run/debug the CLI.
 
-```powershell
-dotnet run --project DataverseTools.Cli -- --help
-dotnet run --project DataverseTools.Cli -- --version
+4. In the interactive shell, run:
+
+```text
+Get-Command
 ```
 
-Interactive tab completion:
-
-- Tab before confirming a command cycles matching command names by prefix.
-- Tab after a command cycles that command's parameters (from `CommandArgumentAttribute`).
+This lists all available built-in and plugin commands.
 
 ## Run and Debug in VS Code
 
