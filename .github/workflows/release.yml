@@ -1,0 +1,25 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish CLI
+        run: dotnet publish DataverseTools.Cli/DataverseTools.Cli.csproj -c Release -o artifacts/cli
+      - name: Package CLI
+        run: zip -r DataverseTools.Cli.zip artifacts/cli
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: DataverseTools.Cli.zip

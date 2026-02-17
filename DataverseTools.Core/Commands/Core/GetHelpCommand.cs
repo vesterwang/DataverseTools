@@ -1,0 +1,31 @@
+using DataverseTools.Core.Runtime;
+
+namespace DataverseTools.Core.Commands.Core;
+
+public sealed class GetHelpCommand : IToolCommand
+{
+    public string Name => "Get-Help";
+    public string Description => "Shows usage and description for a command.";
+    public string Usage => "Usage: Get-Help -Name <Verb-Noun>";
+
+    [CommandArgument("Name", Required = true)]
+    public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        arguments.TryGetValue<string>(out var commandName, "Name");
+
+        var command = context.Commands.FirstOrDefault(candidate =>
+            candidate.Name.Equals(commandName, StringComparison.OrdinalIgnoreCase));
+
+        if (command is null)
+        {
+            await context.Output.WriteLineAsync($"Command '{commandName}' not found. Run Get-Command to list available commands.");
+            return 1;
+        }
+
+        await context.Output.WriteLineAsync($"Name: {command.Name}");
+        await context.Output.WriteLineAsync($"Category: {command.GetCategory()}");
+        await context.Output.WriteLineAsync($"Description: {command.Description}");
+        await context.Output.WriteLineAsync(command.Usage);
+        return 0;
+    }
+}

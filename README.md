@@ -31,6 +31,14 @@ Key advantages:
 - `DataverseTools.Tests` - core/runtime unit tests.
 - `DataverseTools.Plugin.Tests` - plugin loading and sample plugin tests.
 
+## Architecture Overview
+
+- CLI (`DataverseTools.Cli`) bootstraps configuration, logging, and the command runtime.
+- `CommandRuntime` parses input and dispatches to `IToolCommand` implementations.
+- Built-in commands are discovered by `BuiltInModule` (reflection over `DataverseTools.Core`).
+- Plugins are loaded from `./plugins` and discovered via `IToolModule` or `IToolCommand`.
+- `CommandContext` provides access to configuration, environment state, and Dataverse connections.
+
 ## Quick Start
 
 1. Build:
@@ -43,6 +51,13 @@ dotnet build DataverseTools.sln
 
 ```powershell
 dotnet run --project DataverseTools.Cli
+```
+
+CLI help and version:
+
+```powershell
+dotnet run --project DataverseTools.Cli -- --help
+dotnet run --project DataverseTools.Cli -- --version
 ```
 
 ## Run and Debug in VS Code
@@ -130,6 +145,7 @@ Use `Get-Command` to list all built-in + plugin commands.
 When the command catalog grows, use these management commands:
 
 - `Get-Command -Category <name>` - lists commands in one category (for example `Environment`, `EarlyBound`, `Core`).
+- `Get-Help -Name <Verb-Noun>` - shows description and usage for one command.
 - `List-Command` - lists active and disabled commands.
 - `Query-Command -Name <text>` - searches active/disabled commands by keyword.
 - `Delete-Command -Name <Verb-Noun>` - disables a command and removes it from active command list.
@@ -390,3 +406,7 @@ If `-ToolPath` is not supplied, DataverseTools tries these locations in order:
 ## License
 
 MIT
+
+## Versioning
+
+DataverseTools follows semantic versioning. See `CHANGELOG.md` for release notes.

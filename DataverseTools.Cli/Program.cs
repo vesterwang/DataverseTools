@@ -3,12 +3,25 @@ using DataverseTools.Core.Configuration;
 using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
 using System.Text;
+using DataverseTools.Cli;
 
 public static class Program
 {
 	[STAThread]
 	public static async Task Main(string[] args)
 	{
+		if (args.Length == 1 && IsHelpFlag(args[0]))
+		{
+			Console.WriteLine(CliInfo.GetHelpText());
+			return;
+		}
+
+		if (args.Length == 1 && IsVersionFlag(args[0]))
+		{
+			Console.WriteLine(CliInfo.GetVersion());
+			return;
+		}
+
 		var logsPath = Path.Combine(Environment.CurrentDirectory, "logs");
 		Directory.CreateDirectory(logsPath);
 		var logFilePath = Path.Combine(logsPath, $"dataverse-tools-{DateTime.Now:yyyyMMdd-HHmmss}.log");
@@ -91,6 +104,19 @@ public static class Program
 
 		LogCommand(logWriter, "Session ended.");
 
+	}
+
+	private static bool IsHelpFlag(string argument)
+	{
+		return argument.Equals("--help", StringComparison.OrdinalIgnoreCase)
+			|| argument.Equals("-h", StringComparison.OrdinalIgnoreCase)
+			|| argument.Equals("/?", StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static bool IsVersionFlag(string argument)
+	{
+		return argument.Equals("--version", StringComparison.OrdinalIgnoreCase)
+			|| argument.Equals("-v", StringComparison.OrdinalIgnoreCase);
 	}
 
 	private static void LogCommand(TextWriter writer, string text)
