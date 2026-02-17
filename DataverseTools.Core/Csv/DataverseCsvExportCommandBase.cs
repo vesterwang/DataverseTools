@@ -14,11 +14,12 @@ public abstract class DataverseCsvExportCommandBase : IToolCommand
     public abstract string Name { get; }
     public abstract string Description { get; }
 
-    public virtual string Usage => $"Usage: {Name} -Path <csvPath> [-Delimiter <char>]";
+    public virtual string Usage => $"Usage: {Name} -Path <csvPath> [-Delimiter <char>] [-Append <bool>]";
     protected virtual string NoRowsMessage => "No rows returned from query.";
 
     [CommandArgument("Path", Required = true)]
     [CommandArgument("Delimiter", ValueType = typeof(char))]
+    [CommandArgument("Append", ValueType = typeof(bool))]
     public virtual async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
         if (!arguments.TryGetValue<string>(out var outputPath, "Path")
@@ -31,6 +32,10 @@ public abstract class DataverseCsvExportCommandBase : IToolCommand
         var delimiter = arguments.TryGetValue<char>(out var parsedDelimiter, "Delimiter")
             ? parsedDelimiter
             : ',';
+
+        var append = arguments.TryGetValue<bool>(out var parsedAppend, "Append")
+            ? parsedAppend
+            : false;
 
         var outputDirectory = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrWhiteSpace(outputDirectory))
@@ -51,7 +56,7 @@ public abstract class DataverseCsvExportCommandBase : IToolCommand
 
         try
         {
-            await WriteCsvAsync(outputPath, rows, delimiter, cancellationToken);
+            await WriteCsvAsync(outputPath, rows, delimiter, append, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -73,20 +78,27 @@ public abstract class DataverseCsvExportCommandBase : IToolCommand
         IReadOnlyDictionary<string, string> arguments,
         CancellationToken cancellationToken);
 
-    protected virtual async Task WriteCsvAsync(string outputPath, IReadOnlyList<object?> rows, char delimiter, CancellationToken cancellationToken)
+    protected virtual async Task WriteCsvAsync(string outputPath, IReadOnlyList<object?> rows, char delimiter, bool append, CancellationToken cancellationToken)
     {
         var columnsByRow = rows.Select(ConvertRowToColumns).ToArray();
         var headers = GetHeaders(columnsByRow);
 
-        await using var stream = File.Create(outputPath);
+        var fileExists = File.Exists(outputPath);
+        var fileMode = append && fileExists ? FileMode.Append : FileMode.Create;
+
+        await using var stream = new FileStream(outputPath, fileMode, FileAccess.Write);
         await using var writer = new StreamWriter(stream);
 
-        if (headers.Count == 0)
+        // Write headers only if creating a new file or appending to an empty file
+        if (fileMode == FileMode.Create)
         {
-            return;
-        }
+            if (headers.Count == 0)
+            {
+                return;
+            }
 
-        await writer.WriteLineAsync(string.Join(delimiter, headers.Select(header => EscapeCsv(header, delimiter))));
+            await writer.WriteLineAsync(string.Join(delimiter, headers.Select(header => EscapeCsv(header, delimiter))));
+        }
 
         foreach (var columns in columnsByRow)
         {
