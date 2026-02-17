@@ -1,0 +1,75 @@
+using DataverseTools.Core.Runtime;
+using DataverseTools.Tests.TestDoubles;
+
+namespace DataverseTools.Tests;
+
+public class CommandCompletionTests
+{
+    [Fact]
+    public void GetCommandMatches_FiltersAndSorts()
+    {
+        var commands = new IToolCommand[]
+        {
+            new TestCommand("List-Command"),
+            new TestCommand("Get-Command"),
+            new TestCommand("Get-Help")
+        };
+
+        var matches = CommandCompletion.GetCommandMatches(commands, "Get-");
+
+        Assert.Equal(new[] { "Get-Command", "Get-Help" }, matches);
+    }
+
+    [Fact]
+    public void GetArgumentMatches_ReturnsNamesAndAliases()
+    {
+        var command = new CommandWithArguments();
+
+        var matches = CommandCompletion.GetArgumentMatches(command, "N");
+
+        Assert.Equal(new[] { "Name", "Nickname" }, matches);
+    }
+
+    [Fact]
+    public void GetArgumentMatches_ExcludesAssignedKeysIncludingAliases()
+    {
+        var command = new CommandWithArguments();
+        var assigned = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Nickname"
+        };
+
+        var matches = CommandCompletion.GetArgumentMatches(command, string.Empty, assigned);
+
+        Assert.DoesNotContain("Name", matches);
+        Assert.DoesNotContain("Nickname", matches);
+        Assert.Contains("Force", matches);
+        Assert.Contains("F", matches);
+    }
+
+    private sealed class TestCommand(string name) : IToolCommand
+    {
+        public string Name => name;
+        public string Description => "Test command.";
+        public string Usage => "Usage: Test-Command";
+
+        public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(0);
+        }
+    }
+
+    private sealed class CommandWithArguments : IToolCommand
+    {
+        public string Name => "Test-Args";
+        public string Description => "Test args.";
+        public string Usage => "Usage: Test-Args -Name <value>";
+
+        [CommandArgument("Name", Aliases = new[] { "Nickname" })]
+        [CommandArgument("Force", Aliases = new[] { "F" })]
+        public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(0);
+        }
+    }
+}
