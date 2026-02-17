@@ -60,6 +60,11 @@ dotnet run --project DataverseTools.Cli -- --help
 dotnet run --project DataverseTools.Cli -- --version
 ```
 
+Interactive tab completion:
+
+- Tab before confirming a command cycles matching command names by prefix.
+- Tab after a command cycles that command's parameters (from `CommandArgumentAttribute`).
+
 ## Run and Debug in VS Code
 
 ### Run from terminal
