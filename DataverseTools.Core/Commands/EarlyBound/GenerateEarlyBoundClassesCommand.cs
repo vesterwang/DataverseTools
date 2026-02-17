@@ -115,13 +115,9 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
                 return 1;
             }
 
-            await context.Output.WriteLineAsync("CrmSvcUtil started. Generating early-bound classes...");
-            var progressTask = WriteCrmSvcUtilProgressAsync(process, context.Output, cancellationToken);
-
             var standardOutput = await process.StandardOutput.ReadToEndAsync(cancellationToken);
             var standardError = await process.StandardError.ReadToEndAsync(cancellationToken);
             await process.WaitForExitAsync(cancellationToken);
-            await progressTask;
 
             if (!string.IsNullOrWhiteSpace(standardOutput))
             {
@@ -155,22 +151,6 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
         {
             await context.Output.WriteLineAsync($"Failed to execute CrmSvcUtil: {exception.Message}");
             return 1;
-        }
-    }
-
-    private static async Task WriteCrmSvcUtilProgressAsync(Process process, TextWriter output, CancellationToken cancellationToken)
-    {
-        var startedAt = DateTimeOffset.UtcNow;
-        while (!process.HasExited)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
-            if (process.HasExited)
-            {
-                break;
-            }
-
-            var elapsed = DateTimeOffset.UtcNow - startedAt;
-            await output.WriteLineAsync($"CrmSvcUtil is still running... ({elapsed:mm\\:ss} elapsed)");
         }
     }
 
