@@ -4,7 +4,7 @@ using System.Diagnostics;
 
 namespace DataverseTools.Core.Runtime;
 
-public sealed class CommandRuntime
+public sealed class CommandRuntime : IAsyncDisposable
 {
     private static readonly HashSet<string> NonTargetingCommands = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -14,13 +14,19 @@ public sealed class CommandRuntime
         "Use-Environment",
         "Compare-Metadata",
         "Deploy-Solution",
-        "Invoke-Batch"
+        "Invoke-Batch",
+        "Add-Task",
+        "Get-Task",
+        "Cancel-Task",
+        "Invoke-Task",
+        "Remove-Task"
     };
 
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
     private readonly CommandContext context;
     private readonly HashSet<string> disabledCommands;
     private readonly TimeSpan progressIndicatorInterval;
+    private readonly ScheduledTaskWorker? scheduledTaskWorker;
 
     public CommandRuntime(
         EnvironmentSession session,
@@ -29,7 +35,10 @@ public sealed class CommandRuntime
         IConnectionFactory connectionFactory,
         EarlyBoundInspector earlyBoundInspector,
         TextWriter output,
-        TimeSpan? progressIndicatorInterval = null)
+        TimeSpan? progressIndicatorInterval = null,
+        bool enableScheduledTaskWorker = false,
+        TimeSpan? scheduledTaskPollInterval = null,
+        CancellationToken? applicationCancellationToken = null)
     {
         context = new CommandContext(
             session,
@@ -44,6 +53,15 @@ public sealed class CommandRuntime
         context.UnregisterCommandHandler = TryUnregisterCommand;
         context.IsCommandRegisteredHandler = IsCommandRegistered;
         context.ExecuteCommandLineHandler = ExecuteAsync;
+
+        if (enableScheduledTaskWorker)
+        {
+            scheduledTaskWorker = new ScheduledTaskWorker(
+                context,
+                scheduledTaskPollInterval ?? TimeSpan.FromSeconds(1),
+                applicationCancellationToken ?? CancellationToken.None);
+            scheduledTaskWorker.Start();
+        }
     }
 
     public IReadOnlyCollection<IToolCommand> RegisteredCommands => commands.Values;
@@ -259,5 +277,13 @@ public sealed class CommandRuntime
         }
 
         return result;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (scheduledTaskWorker is not null)
+        {
+            await scheduledTaskWorker.DisposeAsync();
+        }
     }
 }

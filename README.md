@@ -196,6 +196,32 @@ Invoke-Batch -Path .\jobs\deploy.txt -ContinueOnError true
 Invoke-Batch -Path .\jobs\deploy.txt -WhatIf true
 ```
 
+## Scheduled Tasks
+
+Schedule any registered command to run in the background:
+
+- `Add-Task -Command <commandLine> [-Name <taskName>] [-RunAt <dateTime>] [-DelaySeconds <seconds>] [-IntervalMinutes <minutes>]`
+- `Get-Task [-Id <taskId>] [-Status <Pending|Running|Completed|Canceled|Failed>]`
+- `Cancel-Task -Id <taskId>`
+- `Invoke-Task -Id <taskId>`
+- `Remove-Task -Id <taskId>`
+
+Examples:
+
+```text
+# run once after 5 minutes
+Add-Task -Name nightly-export -Command "Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip" -DelaySeconds 300
+
+# run every 30 minutes
+Add-Task -Name heartbeat -Command "Get-Environment" -IntervalMinutes 30
+
+# inspect and manage
+Get-Task
+Cancel-Task -Id <taskId>
+Invoke-Task -Id <taskId>
+Remove-Task -Id <taskId>
+```
+
 ## Metadata Comparison
 
 Use `Compare-Metadata` to compare selected object metadata across two environments.
