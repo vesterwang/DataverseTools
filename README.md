@@ -39,31 +39,70 @@ Key advantages:
 - Plugins are loaded from `./plugins` and discovered via `IToolModule` or `IToolCommand`.
 - `CommandContext` provides access to configuration, environment state, and Dataverse connections.
 
+## Prerequisites (.NET SDK)
+
+DataverseTools targets `.NET 8` (`net8.0`).
+
+- Required for all platforms: install **.NET 8 SDK** (8.0.x).
+- Optional/legacy note: **.NET Framework** applies to Windows-only legacy apps and is **not required** to build or run this repository.
+
+### Windows
+
+1. Install .NET 8 SDK:
+    - https://dotnet.microsoft.com/en-us/download/dotnet/8.0
+2. (Optional) If you also maintain legacy .NET Framework apps, install/update .NET Framework Developer Pack:
+    - https://dotnet.microsoft.com/en-us/download/dotnet-framework
+
+Verify installation:
+
+```powershell
+dotnet --version
+dotnet --list-sdks
+```
+
+### macOS
+
+1. Install .NET 8 SDK:
+    - https://dotnet.microsoft.com/en-us/download/dotnet/8.0
+    - or with Homebrew:
+
+```bash
+brew install --cask dotnet-sdk
+```
+
+2. Add `dotnet` to `PATH` if needed (depends on installer and shell profile).
+
+Verify installation:
+
+```bash
+dotnet --version
+dotnet --list-sdks
+```
+
 ## Quick Start
 
-1. Build:
+1. Clone the repo:
 
-```powershell
-dotnet build DataverseTools.sln
+```bash
+git clone https://github.com/vesterwang/DataverseTools.git
+cd DataverseTools
 ```
 
-2. Run shell:
+2. Open the project in VS Code:
 
-```powershell
-dotnet run --project DataverseTools.Cli
+```bash
+code .
 ```
 
-CLI help and version:
+3. Press `F5` to run/debug the CLI.
 
-```powershell
-dotnet run --project DataverseTools.Cli -- --help
-dotnet run --project DataverseTools.Cli -- --version
+4. In the interactive shell, run:
+
+```text
+Get-Command
 ```
 
-Interactive tab completion:
-
-- Tab before confirming a command cycles matching command names by prefix.
-- Tab after a command cycles that command's parameters (from `CommandArgumentAttribute`).
+This lists all available built-in and plugin commands.
 
 ## Run and Debug in VS Code
 
