@@ -24,6 +24,7 @@ public sealed class CommandContext(
     public IConfigurationStore ConfigurationStore { get; } = configurationStore;
     public EarlyBoundInspector EarlyBoundInspector { get; } = earlyBoundInspector;
     public TextWriter Output { get; } = output;
+    public object ScheduledTaskSyncRoot { get; } = new();
 
     public EnvironmentDefinition? GetActiveEnvironment()
     {

@@ -52,13 +52,15 @@ public static class Program
 		var connectionFactory = new DataverseConnectionFactory();
 		var earlyBoundInspector = new EarlyBoundInspector();
 
-		var runtime = new CommandRuntime(
+		await using var runtime = new CommandRuntime(
 			session,
 			configuration,
 			configurationStore,
 			connectionFactory,
 			earlyBoundInspector,
-			output);
+			output,
+			enableScheduledTaskWorker: true,
+			applicationCancellationToken: cancellationTokenSource.Token);
 
 		runtime.RegisterModule(new BuiltInModule());
 
