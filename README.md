@@ -281,9 +281,10 @@ Compare-Metadata -Object entity -Name account -Source dev -Target test
 
 Manage Dataverse solutions with these commands:
 
-- `List-Solution` - lists solutions in the active environment.
+- `List-Solution [-Name <solutionName>]` - lists solutions in the active environment and optionally filters by solution name.
 - `Get-Solution -UniqueName <name>` - shows one solution by unique name.
 - `Export-Solution -UniqueName <name> -Path <zipPath> [-Managed <true|false>]` - exports a solution package.
+- `Backup-Solution -Solution <name>` - exports a version-tagged zip (with managed/unmanaged tag derived from the solution metadata) and unpacks to `./solutions/<activeEnvironment>/<solution>/`, generates `components/*` JSON from `customizations.xml` (including `AppModuleSiteMaps` named from localized description), normalizes GUID-like artifact names, applies file extensions to `WebResources` based on Dataverse web resource type, creates `index.html` with a solution summary section (version, last updated timestamp, export timestamp, environment, clickable environment URL, and solution identifiers), a component-type table of contents, links to local files, and an `Open Power Apps` link to the solution page (`https://make.powerapps.com/environments/<environmentId>/solutions/<solutionId>` when environment id is resolvable), and opens the index page automatically in your default browser.
 - `Import-Solution -Path <zipPath> [-OverwriteUnmanagedCustomizations <true|false>] [-PublishWorkflows <true|false>] [-HoldingSolution <true|false>]` - imports a solution package.
 - `Deploy-Solution -UniqueName <name> -Source <sourceEnv> -Destination <destinationEnv> [-Managed <true|false>] [-Path <exportZipPath>]` - exports from source and imports to destination.
 
@@ -291,8 +292,10 @@ Examples:
 
 ```text
 List-Solution
+List-Solution -Name core
 Get-Solution -UniqueName contoso_core
 Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip
+Backup-Solution -Solution contoso_core
 Import-Solution -Path .\export\contoso_core.zip
 Deploy-Solution -UniqueName contoso_core -Source dev -Destination test -Managed true -Path .\export\contoso_core_managed.zip
 ```
@@ -480,3 +483,4 @@ MIT
 ## Versioning
 
 DataverseTools follows semantic versioning. See `CHANGELOG.md` for release notes.
+

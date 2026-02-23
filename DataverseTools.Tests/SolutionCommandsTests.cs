@@ -4,6 +4,7 @@ using DataverseTools.Core.Configuration;
 using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
+using System.IO.Compression;
 
 namespace DataverseTools.Tests;
 
@@ -30,6 +31,41 @@ public class SolutionCommandsTests
         var text = output.ToString();
         Assert.Contains("contoso_core", text);
         Assert.Contains("contoso_sales", text);
+    }
+
+    [Fact]
+    public async Task ListSolution_Success_WithNameFilter_PrintsMatchingSolutionsOnly()
+    {
+        var output = new StringWriter();
+        var operations = new FakeSolutionCommandOperations
+        {
+            ListHandler = (_, _) => Task.FromResult<IReadOnlyCollection<SolutionSummary>>(
+            [
+                new SolutionSummary(Guid.NewGuid(), "contoso_core", "Contoso Core", "1.0.0.0", false, true),
+                new SolutionSummary(Guid.NewGuid(), "contoso_sales", "Contoso Sales", "2.3.0.1", true, true)
+            ])
+        };
+
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ListSolutionCommand(operations));
+
+        var exitCode = await runtime.ExecuteAsync("List-Solution -Name core", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        var text = output.ToString();
+        Assert.Contains("contoso_core", text);
+        Assert.DoesNotContain("contoso_sales", text);
+    }
+
+    [Fact]
+    public async Task ListSolution_InvalidFilter_ReturnsUsageError()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ListSolutionCommand(new FakeSolutionCommandOperations()));
+
+        var exitCode = await runtime.ExecuteAsync("List-Solution -Name", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: List-Solution [-Name <solutionName>]", output.ToString());
     }
 
     [Fact]
@@ -164,6 +200,237 @@ public class SolutionCommandsTests
     }
 
     [Fact]
+    public async Task BackupSolution_Success_ExportsAndUnpacksToEnvironmentFolder()
+    {
+        var output = new StringWriter();
+        bool? exportedAsManaged = null;
+        var launcher = new FakeFileLauncher();
+        var packageBytes = CreateZipPackage(
+            ("customizations.xml", CreateCustomizationsXml()),
+            ("WebResources/ate_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB", "console.log('x');"),
+            ("Workflows/ConverttoAccount-3D5F57AF-3087-EE11-8179-0022480AE573.xaml", "<Workflow />"));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(
+                    Guid.NewGuid(),
+                    uniqueName,
+                    "Contoso Core",
+                    "1.0.0.21",
+                    false,
+                    true,
+                    new DateTimeOffset(2024, 12, 31, 23, 59, 58, TimeSpan.Zero))),
+            ExportHandler = (_, _, managed, _) =>
+            {
+                exportedAsManaged = managed;
+                return Task.FromResult(packageBytes);
+            }
+        };
+
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations, launcher));
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workingDirectory);
+
+        try
+        {
+            Directory.SetCurrentDirectory(workingDirectory);
+            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core", CancellationToken.None);
+
+            var environmentFolder = Path.Combine(workingDirectory, "solutions", "dev");
+            var zipPath = Path.Combine(environmentFolder, "contoso_core_1_0_0_21_unmanaged.zip");
+            var unpackedPath = Path.Combine(environmentFolder, "contoso_core", "customizations.xml");
+            var webResourcePath = Path.Combine(environmentFolder, "contoso_core", "WebResources", "ate_accountjs.js");
+            var workflowPath = Path.Combine(environmentFolder, "contoso_core", "Workflows", "ConverttoAccount.xaml");
+            var entityComponent = Path.Combine(environmentFolder, "contoso_core", "components", "Entities", "Account.json");
+            var roleComponent = Path.Combine(environmentFolder, "contoso_core", "components", "Roles", "Sales Manager.json");
+            var siteMapComponent = Path.Combine(environmentFolder, "contoso_core", "components", "AppModuleSiteMaps", "Forterra CRM.json");
+            var componentIndexPath = Path.Combine(environmentFolder, "contoso_core", "index.html");
+
+            Assert.Equal(0, exitCode);
+            Assert.False(exportedAsManaged);
+            Assert.True(File.Exists(zipPath));
+            Assert.True(File.Exists(unpackedPath));
+            Assert.True(File.Exists(webResourcePath));
+            Assert.True(File.Exists(workflowPath));
+            Assert.True(File.Exists(entityComponent));
+            Assert.True(File.Exists(roleComponent));
+            Assert.True(File.Exists(siteMapComponent));
+            Assert.True(File.Exists(componentIndexPath));
+            var indexHtml = await File.ReadAllTextAsync(componentIndexPath);
+            Assert.Contains("Open Local File", indexHtml);
+            Assert.Contains("Open Power Apps", indexHtml);
+            Assert.Contains("components/Entities/Account.json", indexHtml);
+            Assert.Contains("Component Types", indexHtml);
+            Assert.Contains("href=\"#entities\"", indexHtml);
+            Assert.Contains("<dt>Version</dt><dd>1.0.0.21</dd>", indexHtml);
+            Assert.Contains("<dt>Last Updated</dt><dd>2024-12-31 23:59:58 UTC</dd>", indexHtml);
+            Assert.Contains("<dt>Exported At</dt>", indexHtml);
+            Assert.Contains("<dt>Environment</dt><dd>dev</dd>", indexHtml);
+            Assert.Contains("<dt>Environment URL</dt><dd class=\"url\"><a href=\"https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00\" target=\"_blank\" rel=\"noopener\">https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00</a></dd>", indexHtml);
+            Assert.Contains("https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00/solutions/", indexHtml);
+            Assert.Equal(componentIndexPath, launcher.LastOpenedPath);
+            Assert.Contains("Solution backup created:", output.ToString());
+            Assert.Contains("Solution unpacked:", output.ToString());
+            Assert.Contains("Customization components generated:", output.ToString());
+            Assert.Contains("Component index generated:", output.ToString());
+            Assert.Contains("Component index opened in default browser.", output.ToString());
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            if (Directory.Exists(workingDirectory))
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BackupSolution_MissingRequiredArgument_ReturnsUsageError()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(new FakeSolutionCommandOperations()));
+
+        var exitCode = await runtime.ExecuteAsync("Backup-Solution", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: Backup-Solution -Solution <name>", output.ToString());
+    }
+
+    [Fact]
+    public async Task BackupSolution_ManagedSolution_UsesManagedZipSuffix()
+    {
+        var output = new StringWriter();
+        bool? exportedAsManaged = null;
+        var launcher = new FakeFileLauncher();
+        var packageBytes = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core Managed", "2.5.0.0", true, true)),
+            ExportHandler = (_, _, managed, _) =>
+            {
+                exportedAsManaged = managed;
+                return Task.FromResult(packageBytes);
+            }
+        };
+
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations, launcher));
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-managed-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workingDirectory);
+
+        try
+        {
+            Directory.SetCurrentDirectory(workingDirectory);
+            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core_managed", CancellationToken.None);
+            var zipPath = Path.Combine(workingDirectory, "solutions", "dev", "contoso_core_managed_2_5_0_0_managed.zip");
+
+            Assert.Equal(0, exitCode);
+            Assert.True(exportedAsManaged);
+            Assert.True(File.Exists(zipPath));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            if (Directory.Exists(workingDirectory))
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BackupSolution_PowerAppsLink_UsesEnvironmentSegmentFromNonGuidEnvironmentIdInUrl()
+    {
+        var output = new StringWriter();
+        var launcher = new FakeFileLauncher();
+        var packageBytes = CreateZipPackage(("customizations.xml", CreateCustomizationsXml()));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", false, true)),
+            ExportHandler = (_, _, _, _) => Task.FromResult(packageBytes)
+        };
+
+        var runtime = CreateRuntimeWithEnvironment(output, new BackupSolutionCommand(operations, launcher), "dev", "https://make.powerapps.com/environments/Default-12345678-1234-1234-1234-1234567890ab");
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-env-segment-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workingDirectory);
+
+        try
+        {
+            Directory.SetCurrentDirectory(workingDirectory);
+            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core", CancellationToken.None);
+            var componentIndexPath = Path.Combine(workingDirectory, "solutions", "dev", "contoso_core", "index.html");
+            var indexHtml = await File.ReadAllTextAsync(componentIndexPath);
+
+            Assert.Equal(0, exitCode);
+            Assert.Contains("https://make.powerapps.com/environments/Default-12345678-1234-1234-1234-1234567890ab/solutions/", indexHtml);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            if (Directory.Exists(workingDirectory))
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BackupSolution_WhenIndexOpenFails_PrintsWarningAndReturnsZero()
+    {
+        var output = new StringWriter();
+        var packageBytes = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", false, true)),
+            ExportHandler = (_, _, _, _) => Task.FromResult(packageBytes)
+        };
+
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations, new ThrowingFileLauncher()));
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-open-fail-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workingDirectory);
+
+        try
+        {
+            Directory.SetCurrentDirectory(workingDirectory);
+            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core", CancellationToken.None);
+
+            Assert.Equal(0, exitCode);
+            Assert.Contains("Unable to open component index automatically:", output.ToString());
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            if (Directory.Exists(workingDirectory))
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BackupSolution_Failure_WhenSolutionNotFound_ReturnsOne()
+    {
+        var output = new StringWriter();
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, _, _) => Task.FromResult<SolutionSummary?>(null)
+        };
+
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations));
+        var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution missing_solution", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Solution 'missing_solution' not found.", output.ToString());
+    }
+
+    [Fact]
     public async Task ImportSolution_Success_ImportsPackage()
     {
         var output = new StringWriter();
@@ -277,20 +544,25 @@ public class SolutionCommandsTests
 
     private static CommandRuntime CreateRuntimeWithActiveEnvironment(TextWriter output, IToolCommand command)
     {
+        return CreateRuntimeWithEnvironment(output, command, "dev", "https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00");
+    }
+
+    private static CommandRuntime CreateRuntimeWithEnvironment(TextWriter output, IToolCommand command, string environmentName, string environmentUrl)
+    {
         var configuration = new ToolsConfiguration
         {
             Environments =
             [
                 new EnvironmentDefinition
                 {
-                    Name = "dev",
-                    Url = "https://dev.crm.dynamics.com"
+                    Name = environmentName,
+                    Url = environmentUrl
                 }
             ]
         };
 
         var session = new EnvironmentSession();
-        session.UseEnvironment("dev");
+        session.UseEnvironment(environmentName);
 
         return CreateRuntime(configuration, session, output, command);
     }
@@ -417,4 +689,73 @@ public class SolutionCommandsTests
             return Task.CompletedTask;
         }
     }
+
+    private sealed class FakeFileLauncher : BackupSolutionCommand.IFileLauncher
+    {
+        public string? LastOpenedPath { get; private set; }
+
+        public void Open(string path)
+        {
+            LastOpenedPath = path;
+        }
+    }
+
+    private sealed class ThrowingFileLauncher : BackupSolutionCommand.IFileLauncher
+    {
+        public void Open(string path)
+        {
+            throw new InvalidOperationException("browser launch failed");
+        }
+    }
+
+    private static byte[] CreateZipPackage(params (string EntryName, string Content)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (entryName, content) in entries)
+            {
+                var entry = archive.CreateEntry(entryName);
+                using var entryStream = entry.Open();
+                using var writer = new StreamWriter(entryStream);
+                writer.Write(content);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    private static string CreateCustomizationsXml()
+    {
+        return """
+               <ImportExportXml>
+                 <Entities>
+                   <Entity>
+                     <Name>Account</Name>
+                   </Entity>
+                 </Entities>
+                 <Roles>
+                   <Role name="Sales Manager">
+                     <RolePrivileges />
+                   </Role>
+                 </Roles>
+                 <WebResources>
+                   <WebResource>
+                     <Name>ate_account.js</Name>
+                     <WebResourceType>3</WebResourceType>
+                     <FileName>/WebResources/ate_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB</FileName>
+                   </WebResource>
+                 </WebResources>
+                 <AppModuleSiteMaps>
+                   <AppModuleSiteMap>
+                     <SiteMapUniqueName>ate_ForterraCRM</SiteMapUniqueName>
+                     <LocalizedNames>
+                       <LocalizedName description="Forterra CRM" languagecode="1033" />
+                     </LocalizedNames>
+                   </AppModuleSiteMap>
+                 </AppModuleSiteMaps>
+               </ImportExportXml>
+               """;
+    }
 }
+

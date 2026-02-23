@@ -10,7 +10,7 @@ public sealed class DataverseSolutionCommandOperations : ISolutionCommandOperati
     {
         var query = new QueryExpression("solution")
         {
-            ColumnSet = new ColumnSet("solutionid", "uniquename", "friendlyname", "version", "ismanaged", "isvisible")
+            ColumnSet = new ColumnSet("solutionid", "uniquename", "friendlyname", "version", "ismanaged", "isvisible", "modifiedon")
         };
         query.AddOrder("uniquename", OrderType.Ascending);
 
@@ -27,7 +27,7 @@ public sealed class DataverseSolutionCommandOperations : ISolutionCommandOperati
     {
         var query = new QueryExpression("solution")
         {
-            ColumnSet = new ColumnSet("solutionid", "uniquename", "friendlyname", "version", "ismanaged", "isvisible")
+            ColumnSet = new ColumnSet("solutionid", "uniquename", "friendlyname", "version", "ismanaged", "isvisible", "modifiedon")
         };
         query.Criteria.AddCondition("uniquename", ConditionOperator.Equal, uniqueName);
 
@@ -74,6 +74,9 @@ public sealed class DataverseSolutionCommandOperations : ISolutionCommandOperati
             entity.GetAttributeValue<string>("friendlyname") ?? string.Empty,
             entity.GetAttributeValue<string>("version") ?? string.Empty,
             entity.GetAttributeValue<bool?>("ismanaged") ?? false,
-            entity.GetAttributeValue<bool?>("isvisible") ?? false);
+            entity.GetAttributeValue<bool?>("isvisible") ?? false,
+            entity.GetAttributeValue<DateTime?>("modifiedon") is DateTime modifiedOn
+                ? new DateTimeOffset(modifiedOn.ToUniversalTime())
+                : null);
     }
 }

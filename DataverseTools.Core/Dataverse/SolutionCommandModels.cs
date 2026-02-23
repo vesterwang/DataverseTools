@@ -6,4 +6,5 @@ public sealed record SolutionSummary(
     string FriendlyName,
     string Version,
     bool IsManaged,
-    bool IsVisible);
+    bool IsVisible,
+    DateTimeOffset? ModifiedOn = null);
