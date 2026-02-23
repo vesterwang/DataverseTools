@@ -207,7 +207,7 @@ public class SolutionCommandsTests
         var launcher = new FakeFileLauncher();
         var packageBytes = CreateZipPackage(
             ("customizations.xml", CreateCustomizationsXml()),
-            ("WebResources/ate_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB", "console.log('x');"),
+            ("WebResources/con_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB", "console.log('x');"),
             ("Workflows/ConverttoAccount-3D5F57AF-3087-EE11-8179-0022480AE573.xaml", "<Workflow />"));
         var operations = new FakeSolutionCommandOperations
         {
@@ -240,11 +240,11 @@ public class SolutionCommandsTests
             var environmentFolder = Path.Combine(workingDirectory, "solutions", "dev");
             var zipPath = Path.Combine(environmentFolder, "contoso_core_1_0_0_21_unmanaged.zip");
             var unpackedPath = Path.Combine(environmentFolder, "contoso_core", "customizations.xml");
-            var webResourcePath = Path.Combine(environmentFolder, "contoso_core", "WebResources", "ate_accountjs.js");
+            var webResourcePath = Path.Combine(environmentFolder, "contoso_core", "WebResources", "con_accountjs.js");
             var workflowPath = Path.Combine(environmentFolder, "contoso_core", "Workflows", "ConverttoAccount.xaml");
             var entityComponent = Path.Combine(environmentFolder, "contoso_core", "components", "Entities", "Account.json");
             var roleComponent = Path.Combine(environmentFolder, "contoso_core", "components", "Roles", "Sales Manager.json");
-            var siteMapComponent = Path.Combine(environmentFolder, "contoso_core", "components", "AppModuleSiteMaps", "Forterra CRM.json");
+            var siteMapComponent = Path.Combine(environmentFolder, "contoso_core", "components", "AppModuleSiteMaps", "contoso CRM.json");
             var componentIndexPath = Path.Combine(environmentFolder, "contoso_core", "index.html");
 
             Assert.Equal(0, exitCode);
@@ -994,16 +994,16 @@ public class SolutionCommandsTests
                  </Roles>
                  <WebResources>
                    <WebResource>
-                     <Name>ate_account.js</Name>
+                     <Name>con_account.js</Name>
                      <WebResourceType>3</WebResourceType>
-                     <FileName>/WebResources/ate_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB</FileName>
+                     <FileName>/WebResources/con_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB</FileName>
                    </WebResource>
                  </WebResources>
                  <AppModuleSiteMaps>
                    <AppModuleSiteMap>
-                     <SiteMapUniqueName>ate_ForterraCRM</SiteMapUniqueName>
+                     <SiteMapUniqueName>con_contosoCRM</SiteMapUniqueName>
                      <LocalizedNames>
-                       <LocalizedName description="Forterra CRM" languagecode="1033" />
+                       <LocalizedName description="contoso CRM" languagecode="1033" />
                      </LocalizedNames>
                    </AppModuleSiteMap>
                  </AppModuleSiteMaps>
