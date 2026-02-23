@@ -81,8 +81,18 @@ public static class Program
 			Environment.Exit(exitCode);
 		}
 
-		Console.WriteLine("DataverseTools CLI - PowerShell-style commands (type 'Get-Command' to list, 'Exit' to quit)");
+		Console.WriteLine();
+		Console.WriteLine("╔════════════════════════════════════════════════════════════╗");
+		Console.WriteLine("║         Welcome to DataverseTools CLI                      ║");
+		Console.WriteLine("╚════════════════════════════════════════════════════════════╝");
+		Console.WriteLine();
+		Console.WriteLine("Quick Tips:");
+		Console.WriteLine("  • Type 'Get-Command' to list all available commands");
+		Console.WriteLine("  • Press 'Tab' to autocomplete commands and arguments");
+		Console.WriteLine("  • Type 'Exit' to quit");
+		Console.WriteLine();
 		Console.WriteLine($"Logging command output to: {logFilePath}");
+
 		while (!cancellationTokenSource.IsCancellationRequested)
 		{
 			var environmentLabel = session.ActiveEnvironmentName ?? "no-env";
