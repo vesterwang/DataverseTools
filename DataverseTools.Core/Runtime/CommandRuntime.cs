@@ -1,5 +1,6 @@
 using DataverseTools.Core.Configuration;
 using DataverseTools.Core.Dataverse;
+using DataverseTools.Core.Abstractions;
 using System.Diagnostics;
 
 namespace DataverseTools.Core.Runtime;
@@ -168,7 +169,7 @@ public sealed class CommandRuntime : IAsyncDisposable
             return;
         }
 
-        await context.Output.WriteLineAsync($"Target environment: {environment.Name} ({environment.Url})");
+        await context.Output.WriteLineAsync($"Target environment: {environment.Name} ({environment.GetDisplayUrl()})");
     }
 
     private async Task<int> ExecuteWithProgressIndicatorAsync(string commandName, Func<Task<int>> executeCommand, CancellationToken cancellationToken)

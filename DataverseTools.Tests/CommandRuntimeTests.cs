@@ -81,7 +81,7 @@ public class CommandRuntimeTests
                 new EnvironmentDefinition
                 {
                     Name = "dev",
-                    Url = "https://org.crm.dynamics.com"
+                    ConnectionString = "AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;"
                 }
             ]
         };

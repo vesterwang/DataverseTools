@@ -152,7 +152,7 @@ Renew-EarlyBoundClasses
 3. Add an environment:
 
 ```text
-Add-Environment -Name dev -Url https://org.crm.dynamics.com -ConnectionString "AuthType=ClientSecret;Url=https://org.crm.dynamics.com;ClientId=...;ClientSecret=...;TenantId=..."
+Add-Environment -Name dev -ConnectionString "AuthType=ClientSecret;Url=https://org.crm.dynamics.com;ClientId=...;ClientSecret=...;TenantId=..."
 ```
 
 4. Set active environment and connect:
@@ -368,6 +368,8 @@ AuthType=ClientSecret;Url=https://org.crm.dynamics.com;ClientId=<app-id>;ClientS
 
 The CLI creates `dataverse.tools.json` in the current working directory. A starter config is included in `dataverse.tools.sample.json`.
 
+Environment authentication is configured via `connectionString` (individual auth fields are no longer used in environment config).
+
 ## Command Logging
 
 Each CLI session now writes command logs to `./logs` in the current working directory:
@@ -466,7 +468,8 @@ Use these docs so contributors can ask AI to create new commands consistently wi
 
 `Generate-EarlyBoundClasses` runs `CrmSvcUtil.exe` against the active environment.
 
-The command saves the last successful argument set (`OutputFile`, `ToolPath`, `Namespace`, `ServiceContextName`, `EntityNamesFilter`) for the active environment in `dataverse.tools.json`.
+The command saves the last successful argument set (`OutputFile`, `Namespace`, `ServiceContextName`, `EntityNamesFilter`) for the active environment in `dataverse.tools.json`.
+`ToolPath` is saved globally as `earlyBoundToolPath` (shared by all environments).
 
 Parameters:
 

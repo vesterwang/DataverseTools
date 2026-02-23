@@ -784,7 +784,7 @@ public class SolutionCommandsTests
                 new EnvironmentDefinition
                 {
                     Name = environmentName,
-                    Url = environmentUrl
+                    ConnectionString = $"AuthType=OAuth;Url={environmentUrl};ClientId=app;RedirectUri=http://localhost;"
                 }
             ]
         };
@@ -803,7 +803,7 @@ public class SolutionCommandsTests
             configuration.Environments.Add(new EnvironmentDefinition
             {
                 Name = environmentName,
-                Url = $"https://{environmentName}.crm.dynamics.com"
+                ConnectionString = $"AuthType=OAuth;Url=https://{environmentName}.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;"
             });
         }
 

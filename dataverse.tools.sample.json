@@ -1,16 +1,21 @@
 {
+  "earlyBoundToolPath": "C:\\Users\\YOUR_USER\\.nuget\\packages\\microsoft.crmsdk.coretools\\9.1.0.179\\content\\bin\\coretools\\CrmSvcUtil.exe",
   "environments": [
     {
       "name": "dev",
-      "url": "https://org-dev.crm.dynamics.com",
-      "connectionString": "AuthType=ClientSecret;Url=https://org-dev.crm.dynamics.com;ClientId=YOUR_APP_ID;ClientSecret=YOUR_SECRET;TenantId=YOUR_TENANT_ID",
-      "earlyBoundAssemblyPath": "D:\\Models\\DataverseEarlyBound.dll",
-      "earlyBoundNamespace": "Contoso.Dataverse.Model"
+      "connectionString": "AuthType=OAuth;Url=https://org-dev.crm.dynamics.com;ClientId=YOUR_APP_ID;RedirectUri=http://localhost;LoginPrompt=Always",
+      "earlyBoundGeneration": {
+        "outputFile": "D:\\Repos\\DataverseTools\\generated\\AllEntities.cs",
+        "namespace": "Contoso.Dataverse.Model",
+        "serviceContextName": "ContosoContext",
+        "entityNamesFilter": "account;contact;systemuser",
+        "generateGlobalOptionSets": true
+      }
     },
     {
       "name": "test",
-      "url": "https://org-test.crm.dynamics.com",
       "connectionString": "AuthType=ClientSecret;Url=https://org-test.crm.dynamics.com;ClientId=YOUR_APP_ID;ClientSecret=YOUR_SECRET;TenantId=YOUR_TENANT_ID"
     }
-  ]
+  ],
+  "activeEnvironmentName": "dev"
 }

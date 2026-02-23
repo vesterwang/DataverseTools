@@ -216,8 +216,7 @@ public class DataverseCsvExportCommandBaseTests
             [
                 new EnvironmentDefinition
                 {
-                    Name = "dev",
-                    Url = "https://org.crm.dynamics.com"
+                    Name = "dev"
                 }
             ]
         };

@@ -1,7 +1,6 @@
 using DataverseTools.Core.Abstractions;
 using DataverseTools.Core.Runtime;
 using System.Diagnostics;
-using System.Text;
 
 namespace DataverseTools.Core.Commands.EarlyBound;
 
@@ -36,7 +35,7 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
         }
 
         arguments.TryGetValue<string>(out var toolPath, "ToolPath");
-        toolPath ??= profile.ToolPath;
+        toolPath ??= context.Configuration.EarlyBoundToolPath ?? profile.ToolPath;
         var resolvedToolPath = ResolveCrmSvcUtilPath(toolPath);
         if (resolvedToolPath is null)
         {
@@ -136,7 +135,8 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
             }
 
             profile.OutputFile = outputFilePath;
-            profile.ToolPath = toolPath;
+            context.Configuration.EarlyBoundToolPath = toolPath;
+            profile.ToolPath = null;
             profile.Namespace = targetNamespace;
             profile.ServiceContextName = serviceContextName;
             profile.EntityNamesFilter = entityNamesFilter;
@@ -232,50 +232,7 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
 
     private static string ResolveConnectionString(EnvironmentDefinition environment)
     {
-        if (!string.IsNullOrWhiteSpace(environment.ConnectionString))
-        {
-            return environment.ConnectionString;
-        }
-
-        var builder = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(environment.AuthType))
-        {
-            builder.Append($"AuthType={environment.AuthType};");
-        }
-
-        builder.Append($"Url={environment.Url};");
-
-        if (!string.IsNullOrWhiteSpace(environment.ClientId))
-        {
-            builder.Append($"ClientId={environment.ClientId};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.ClientSecret))
-        {
-            builder.Append($"ClientSecret={environment.ClientSecret};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.TenantId))
-        {
-            builder.Append($"TenantId={environment.TenantId};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.Username))
-        {
-            builder.Append($"Username={environment.Username};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.Password))
-        {
-            builder.Append($"Password={environment.Password};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.CertificateThumbprint))
-        {
-            builder.Append($"Thumbprint={environment.CertificateThumbprint};");
-        }
-
-        return builder.ToString();
+        return environment.ConnectionString ?? string.Empty;
     }
 
     private static string Quote(string value)

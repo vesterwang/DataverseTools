@@ -39,7 +39,7 @@ public class BuiltInModuleTests
         var runtime = CreateRuntime(configuration, new EnvironmentSession(), output, out var store);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Add-Environment -Name dev -Url https://org.crm.dynamics.com -ConnectionString AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("Add-Environment -Name dev -ConnectionString AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         Assert.Single(configuration.Environments);
@@ -69,8 +69,7 @@ public class BuiltInModuleTests
             [
                 new EnvironmentDefinition
                 {
-                    Name = "dev",
-                    Url = "https://org.crm.dynamics.com"
+                    Name = "dev"
                 }
             ]
         };
@@ -94,8 +93,7 @@ public class BuiltInModuleTests
             [
                 new EnvironmentDefinition
                 {
-                    Name = "dev",
-                    Url = "https://org.crm.dynamics.com"
+                    Name = "dev"
                 }
             ]
         };
@@ -121,7 +119,6 @@ public class BuiltInModuleTests
                 new EnvironmentDefinition
                 {
                     Name = "dev",
-                    Url = "https://org.crm.dynamics.com",
                     ConnectionString = "AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;"
                 }
             ]
@@ -143,17 +140,16 @@ public class BuiltInModuleTests
         var output = new StringWriter();
         var configuration = new ToolsConfiguration
         {
+            EarlyBoundToolPath = "missing-tool.exe",
             Environments =
             [
                 new EnvironmentDefinition
                 {
                     Name = "dev",
-                    Url = "https://org.crm.dynamics.com",
                     ConnectionString = "AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;",
                     EarlyBoundGeneration = new EarlyBoundGenerationProfile
                     {
-                        OutputFile = @".\generated\EarlyBound.cs",
-                        ToolPath = "missing-tool.exe"
+                        OutputFile = @".\generated\EarlyBound.cs"
                     }
                 }
             ]
@@ -192,8 +188,8 @@ public class BuiltInModuleTests
         {
             Environments =
             [
-                new EnvironmentDefinition { Name = "dev", Url = "https://dev.crm.dynamics.com" },
-                new EnvironmentDefinition { Name = "test", Url = "https://test.crm.dynamics.com" }
+                new EnvironmentDefinition { Name = "dev" },
+                new EnvironmentDefinition { Name = "test" }
             ]
         };
 
@@ -214,7 +210,7 @@ public class BuiltInModuleTests
         {
             Environments =
             [
-                new EnvironmentDefinition { Name = "dev", Url = "https://dev.crm.dynamics.com" }
+                new EnvironmentDefinition { Name = "dev" }
             ]
         };
 
@@ -237,7 +233,7 @@ public class BuiltInModuleTests
         {
             Environments =
             [
-                new EnvironmentDefinition { Name = "dev", Url = "https://dev.crm.dynamics.com" }
+                new EnvironmentDefinition { Name = "dev" }
             ]
         };
 

@@ -161,8 +161,7 @@ public class InvokeBatchCommandTests
             [
                 new EnvironmentDefinition
                 {
-                    Name = "dev",
-                    Url = "https://dev.crm.dynamics.com"
+                    Name = "dev"
                 }
             ]
         };

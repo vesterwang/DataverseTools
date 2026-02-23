@@ -10,8 +10,7 @@ public class AbstractionsTests
     {
         var environment = new EnvironmentDefinition
         {
-            Name = "dev",
-            Url = "https://org.crm.dynamics.com"
+            Name = "dev"
         };
 
         Assert.NotNull(environment.EarlyBoundGeneration);

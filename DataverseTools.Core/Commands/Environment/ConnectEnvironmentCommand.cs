@@ -1,3 +1,4 @@
+using DataverseTools.Core.Abstractions;
 using DataverseTools.Core.Runtime;
 using Microsoft.Crm.Sdk.Messages;
 
@@ -14,7 +15,7 @@ public sealed class ConnectEnvironmentCommand : IToolCommand
         var connection = await context.GetOrCreateConnectionAsync(cancellationToken);
         var response = (WhoAmIResponse)connection.Execute(new WhoAmIRequest());
         var environment = context.GetRequiredActiveEnvironment();
-        await context.Output.WriteLineAsync($"Connected to: {environment.Name} ({environment.Url})");
+        await context.Output.WriteLineAsync($"Connected to: {environment.Name} ({environment.GetDisplayUrl()})");
         await context.Output.WriteLineAsync($"UserId: {response.UserId}");
         await context.Output.WriteLineAsync($"OrganizationId: {response.OrganizationId}");
         return 0;

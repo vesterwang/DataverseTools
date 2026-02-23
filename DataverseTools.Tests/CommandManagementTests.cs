@@ -141,8 +141,7 @@ public class CommandManagementTests
             [
                 new EnvironmentDefinition
                 {
-                    Name = "dev",
-                    Url = "https://org.crm.dynamics.com"
+                    Name = "dev"
                 }
             ]
         };
