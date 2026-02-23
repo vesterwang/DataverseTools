@@ -277,6 +277,26 @@ Example:
 Compare-Metadata -Object entity -Name account -Source dev -Target test
 ```
 
+## ER Diagram Generation
+
+Generate an interactive HTML entity relationship diagram for entities and relationships included in one solution.
+The generated diagram uses a star/radial layout, supports zoom/pan, drag-to-rearrange entities, expand/collapse per entity to inspect fields, search by entity name or field name, `Reset Layout`, and `Save Diagram` to export the current view as PNG.
+
+Usage:
+
+```text
+Generate-ErDiagram -Solution <solutionUniqueName> [-Path <htmlPath>] [-ShowRelationshipLabels <true|false>]
+```
+
+`-ShowRelationshipLabels` is optional and defaults to `false`.
+
+Example:
+
+```text
+Generate-ErDiagram -Solution contoso_core -Path .\solutions\dev\contoso_core\er-diagram.html
+Generate-ErDiagram -Solution contoso_core -ShowRelationshipLabels true
+```
+
 ## Solution Management
 
 Manage Dataverse solutions with these commands:

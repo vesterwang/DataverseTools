@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ER Diagram - ForterraCRM</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; font-family: Segoe UI, Arial, sans-serif; }
+    .layout { display: grid; grid-template-columns: 320px 1fr; min-height: 100vh; }
+    .sidebar { border-right: 1px solid #cccccc44; padding: 16px; }
+    .sidebar h1 { margin: 0 0 8px; font-size: 1.1rem; }
+    .muted { color: #666; font-size: 0.9rem; }
+    .stats { margin-top: 12px; font-size: 0.9rem; }
+    .controls { margin-top: 16px; display: grid; gap: 8px; }
+    input[type='search'] { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #8884; }
+    button { padding: 8px 10px; border-radius: 6px; border: 1px solid #8884; cursor: pointer; }
+    .entity-filter { margin-top: 16px; border: 1px solid #8884; border-radius: 8px; padding: 8px; }
+    .entity-filter h2 { margin: 0 0 8px; font-size: 0.95rem; }
+    .entity-actions { display: flex; gap: 6px; margin-bottom: 8px; }
+    .entity-actions button { flex: 1; padding: 6px 8px; font-size: 0.8rem; }
+    .entity-list { max-height: 280px; overflow: auto; display: grid; gap: 6px; }
+    .entity-item { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+    .entity-item input { margin: 0; }
+    .entity-item .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .entity-empty { font-size: 0.8rem; color: #666; }
+    .diagram-wrap { position: relative; overflow: hidden; }
+    svg { width: 100%; height: 100vh; background: #f7f7f7; }
+    .node rect { fill: #ffffff; stroke: #2a5aa5; stroke-width: 1.3; rx: 7; ry: 7; }
+    .node .header { fill: #e9f1fe; stroke: #2a5aa5; stroke-width: 1.3; }
+    .node text { font-size: 12px; fill: #0d1b2a; user-select: none; }
+    .node.selected rect { stroke: #ca6702; stroke-width: 2.4; }
+    .node .toggle { cursor: pointer; font-size: 13px; font-weight: bold; }
+    .node .field { font-size: 11px; fill: #334155; }
+    .node .field.match { fill: #b45309; font-weight: 600; }
+    .edge { stroke: #5c677d; stroke-width: 1.4; }
+    .edge.nn { stroke-dasharray: 6 4; }
+    .edge-label { font-size: 10px; fill: #3a3a3a; }
+    .card-label {
+      font-size: 11px;
+      fill: #1f2937;
+      font-weight: 600;
+      paint-order: stroke;
+      stroke: #f7f7f7;
+      stroke-width: 4;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    .help { margin-top: 12px; font-size: 0.8rem; color: #666; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h1>Entity Relationship Diagram</h1>
+      <div class="muted">Solution: <strong>ForterraCRM</strong></div>
+      <div class="muted">Environment: <strong>dev</strong></div>
+      <div class="stats" id="stats"></div>
+      <div class="controls">
+        <input id="search" type="search" placeholder="Filter entities..." />
+        <button id="fit">Fit to Screen</button>
+        <button id="resetLayout">Reset Layout</button>
+        <button id="saveDiagram">Save Diagram</button>
+      </div>
+      <section class="entity-filter">
+        <h2>Entities</h2>
+        <div class="entity-actions">
+          <button id="selectAllEntities" type="button">Select All</button>
+          <button id="clearAllEntities" type="button">Clear All</button>
+        </div>
+        <div id="entityList" class="entity-list"></div>
+      </section>
+      <div class="help">Drag entities to rearrange. Use mouse wheel to zoom and drag blank canvas to pan.</div>
+    </aside>
+    <main class="diagram-wrap">
+      <svg id="diagram" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#5c677d"></path>
+          </marker>
+        </defs>
+        <g id="viewport">
+          <g id="edges"></g>
+          <g id="nodes"></g>
+          <g id="labels"></g>
+        </g>
+      </svg>
+    </main>
+  </div>
+
+  <script>
+    const data = {"solution":"ForterraCRM","environment":"dev","showRelationshipLabels":false,"entities":[{"id":"account","label":"Account","logicalName":"account","schemaName":"Account","fields":[{"logicalName":"accountcategorycode","displayName":"Category","typeName":"Picklist"},{"logicalName":"accountcategorycodename","displayName":"accountcategorycodename","typeName":"Virtual"},{"logicalName":"accountclassificationcode","displayName":"Classification","typeName":"Picklist"},{"logicalName":"accountclassificationcodename","displayName":"accountclassificationcodename","typeName":"Virtual"},{"logicalName":"accountid","displayName":"Account","typeName":"Uniqueidentifier"},{"logicalName":"accountnumber","displayName":"Account Number","typeName":"String"},{"logicalName":"accountratingcode","displayName":"Account Rating","typeName":"Picklist"},{"logicalName":"accountratingcodename","displayName":"accountratingcodename","typeName":"Virtual"},{"logicalName":"address1_addressid","displayName":"Address 1: ID","typeName":"Uniqueidentifier"},{"logicalName":"address1_addresstypecode","displayName":"Address 1: Address Type","typeName":"Picklist"},{"logicalName":"address1_addresstypecodename","displayName":"address1_addresstypecodename","typeName":"Virtual"},{"logicalName":"address1_city","displayName":"Address 1: City","typeName":"String"},{"logicalName":"address1_composite","displayName":"Address 1","typeName":"Memo"},{"logicalName":"address1_country","displayName":"Address 1: Country/Region","typeName":"String"},{"logicalName":"address1_county","displayName":"Address 1: County","typeName":"String"},{"logicalName":"address1_fax","displayName":"Address 1: Fax","typeName":"String"},{"logicalName":"address1_freighttermscode","displayName":"Address 1: Freight Terms","typeName":"Picklist"},{"logicalName":"address1_freighttermscodename","displayName":"address1_freighttermscodename","typeName":"Virtual"},{"logicalName":"address1_latitude","displayName":"Address 1: Latitude","typeName":"Double"},{"logicalName":"address1_line1","displayName":"Address 1: Street 1","typeName":"String"},{"logicalName":"address1_line2","displayName":"Address 1: Street 2","typeName":"String"},{"logicalName":"address1_line3","displayName":"Address 1: Street 3","typeName":"String"},{"logicalName":"address1_longitude","displayName":"Address 1: Longitude","typeName":"Double"},{"logicalName":"address1_name","displayName":"Address 1: Name","typeName":"String"},{"logicalName":"address1_postalcode","displayName":"Address 1: ZIP/Postal Code","typeName":"String"},{"logicalName":"address1_postofficebox","displayName":"Address 1: Post Office Box","typeName":"String"},{"logicalName":"address1_primarycontactname","displayName":"Address 1: Primary Contact Name","typeName":"String"},{"logicalName":"address1_shippingmethodcode","displayName":"Address 1: Shipping Method","typeName":"Picklist"},{"logicalName":"address1_shippingmethodcodename","displayName":"address1_shippingmethodcodename","typeName":"Virtual"},{"logicalName":"address1_stateorprovince","displayName":"Address 1: State/Province","typeName":"String"},{"logicalName":"address1_telephone1","displayName":"Address Phone","typeName":"String"},{"logicalName":"address1_telephone2","displayName":"Address 1: Telephone 2","typeName":"String"},{"logicalName":"address1_telephone3","displayName":"Address 1: Telephone 3","typeName":"String"},{"logicalName":"address1_upszone","displayName":"Address 1: UPS Zone","typeName":"String"},{"logicalName":"address1_utcoffset","displayName":"Address 1: UTC Offset","typeName":"Integer"},{"logicalName":"address2_addressid","displayName":"Address 2: ID","typeName":"Uniqueidentifier"},{"logicalName":"address2_addresstypecode","displayName":"Address 2: Address Type","typeName":"Picklist"},{"logicalName":"address2_addresstypecodename","displayName":"address2_addresstypecodename","typeName":"Virtual"},{"logicalName":"address2_city","displayName":"Address 2: City","typeName":"String"},{"logicalName":"address2_composite","displayName":"Address 2","typeName":"Memo"},{"logicalName":"address2_country","displayName":"Address 2: Country/Region","typeName":"String"},{"logicalName":"address2_county","displayName":"Address 2: County","typeName":"String"},{"logicalName":"address2_fax","displayName":"Address 2: Fax","typeName":"String"},{"logicalName":"address2_freighttermscode","displayName":"Address 2: Freight Terms","typeName":"Picklist"},{"logicalName":"address2_freighttermscodename","displayName":"address2_freighttermscodename","typeName":"Virtual"},{"logicalName":"address2_latitude","displayName":"Address 2: Latitude","typeName":"Double"},{"logicalName":"address2_line1","displayName":"Address 2: Street 1","typeName":"String"},{"logicalName":"address2_line2","displayName":"Address 2: Street 2","typeName":"String"},{"logicalName":"address2_line3","displayName":"Address 2: Street 3","typeName":"String"},{"logicalName":"address2_longitude","displayName":"Address 2: Longitude","typeName":"Double"},{"logicalName":"address2_name","displayName":"Address 2: Name","typeName":"String"},{"logicalName":"address2_postalcode","displayName":"Address 2: ZIP/Postal Code","typeName":"String"},{"logicalName":"address2_postofficebox","displayName":"Address 2: Post Office Box","typeName":"String"},{"logicalName":"address2_primarycontactname","displayName":"Address 2: Primary Contact Name","typeName":"String"},{"logicalName":"address2_shippingmethodcode","displayName":"Address 2: Shipping Method","typeName":"Picklist"},{"logicalName":"address2_shippingmethodcodename","displayName":"address2_shippingmethodcodename","typeName":"Virtual"},{"logicalName":"address2_stateorprovince","displayName":"Address 2: State/Province","typeName":"String"},{"logicalName":"address2_telephone1","displayName":"Address 2: Telephone 1","typeName":"String"},{"logicalName":"address2_telephone2","displayName":"Address 2: Telephone 2","typeName":"String"},{"logicalName":"address2_telephone3","displayName":"Address 2: Telephone 3","typeName":"String"},{"logicalName":"address2_upszone","displayName":"Address 2: UPS Zone","typeName":"String"},{"logicalName":"address2_utcoffset","displayName":"Address 2: UTC Offset","typeName":"Integer"},{"logicalName":"adx_createdbyipaddress","displayName":"Created By (IP Address)","typeName":"String"},{"logicalName":"adx_createdbyusername","displayName":"Created By (User Name)","typeName":"String"},{"logicalName":"adx_modifiedbyipaddress","displayName":"Modified By (IP Address)","typeName":"String"},{"logicalName":"adx_modifiedbyusername","displayName":"Modified By (User Name)","typeName":"String"},{"logicalName":"aging30","displayName":"Aging 30","typeName":"Money"},{"logicalName":"aging30_base","displayName":"Aging 30 (Base)","typeName":"Money"},{"logicalName":"aging60","displayName":"Aging 60","typeName":"Money"},{"logicalName":"aging60_base","displayName":"Aging 60 (Base)","typeName":"Money"},{"logicalName":"aging90","displayName":"Aging 90","typeName":"Money"},{"logicalName":"aging90_base","displayName":"Aging 90 (Base)","typeName":"Money"},{"logicalName":"ate_accounttype","displayName":"Account Type","typeName":"Picklist"},{"logicalName":"ate_accounttypename","displayName":"ate_accounttypename","typeName":"Virtual"},{"logicalName":"ate_activationdate","displayName":"Activation Date","typeName":"DateTime"},{"logicalName":"ate_alternatename","displayName":"Alternate Name","typeName":"String"},{"logicalName":"ate_annualfee","displayName":"Annual Fee","typeName":"Money"},{"logicalName":"ate_annualfeepercent","displayName":"Annual Fee Percent","typeName":"Decimal"},{"logicalName":"ate_annualfee_base","displayName":"Annual Fee (Base)","typeName":"Money"},{"logicalName":"ate_applicationagreementreceived_t","displayName":" Application Agreement Received?","typeName":"Picklist"},{"logicalName":"ate_applicationagreementreceived_tname","displayName":"ate_applicationagreementreceived_tname","typeName":"Virtual"},{"logicalName":"ate_applicationsenttolniapplicableparties_t","displayName":" Application sent to LNI & Applicable parties?","typeName":"Picklist"},{"logicalName":"ate_applicationsenttolniapplicableparties_tname","displayName":"ate_applicationsenttolniapplicableparties_tname","typeName":"Virtual"},{"logicalName":"ate_billing","displayName":"Billing","typeName":"Picklist"},{"logicalName":"ate_billingcontact","displayName":"Billing Contact","typeName":"Lookup"},{"logicalName":"ate_billingcontactname","displayName":"ate_billingcontactname","typeName":"String"},{"logicalName":"ate_billingcontactyominame","displayName":"ate_billingcontactyominame","typeName":"String"},{"logicalName":"ate_billingname","displayName":"ate_billingname","typeName":"Virtual"},{"logicalName":"ate_billingnotes","displayName":"Billing Notes","typeName":"Memo"},{"logicalName":"ate_billingsetup_t","displayName":" Billing Setup?","typeName":"Picklist"},{"logicalName":"ate_billingsetup_tname","displayName":"ate_billingsetup_tname","typeName":"Virtual"},{"logicalName":"ate_completedaccountdataentry_t","displayName":" Completed Account Data Entry?","typeName":"Picklist"},{"logicalName":"ate_completedaccountdataentry_tname","displayName":"ate_completedaccountdataentry_tname","typeName":"Virtual"},{"logicalName":"ate_contactsacquiredshared_t","displayName":" Contacts Acquired/Shared?","typeName":"Picklist"},{"logicalName":"ate_contactsacquiredshared_tname","displayName":"ate_contactsacquiredshared_tname","typeName":"Virtual"},{"logicalName":"ate_dba","displayName":"DBA","typeName":"String"},{"logicalName":"ate_enrolledprogram","displayName":"Enrolled Program","typeName":"MultiSelectPicklist"},{"logicalName":"ate_enrolledprogramname","displayName":"ate_enrolledprogramname","typeName":"Virtual"},{"logicalName":"ate_feetype","displayName":"Fee Type","typeName":"Boolean"},{"logicalName":"ate_feetypename","displayName":"ate_feetypename","typeName":"Virtual"},{"logicalName":"ate_goodbyelettersent_t","displayName":" Goodbye Letter Sent?","typeName":"Picklist"},{"logicalName":"ate_goodbyelettersent_tname","displayName":"ate_goodbyelettersent_tname","typeName":"Virtual"},{"logicalName":"ate_inactivatebillingaccount_t","displayName":" Inactivate Billing Account?","typeName":"Picklist"},{"logicalName":"ate_inactivatebillingaccount_tname","displayName":"ate_inactivatebillingaccount_tname","typeName":"Virtual"},{"logicalName":"ate_inactivationdate","displayName":"Inactivation Date","typeName":"DateTime"},{"logicalName":"ate_inactivationnoticefiled_t","displayName":" Inactivation Notice Filed?","typeName":"Picklist"},{"logicalName":"ate_inactivationnoticefiled_tname","displayName":"ate_inactivationnoticefiled_tname","typeName":"Virtual"},{"logicalName":"ate_industry","displayName":"Industry","typeName":"Picklist"},{"logicalName":"ate_industryname","displayName":"ate_industryname","typeName":"Virtual"},{"logicalName":"ate_liid","displayName":"LNI account ID #","typeName":"String"},{"logicalName":"ate_linktoquickbooks","displayName":"Link to Quickbooks?","typeName":"Boolean"},{"logicalName":"ate_linktoquickbooksname","displayName":"ate_linktoquickbooksname","typeName":"Virtual"},{"logicalName":"ate_prospect","displayName":"Prospect","typeName":"Lookup"},{"logicalName":"ate_prospectname","displayName":"ate_prospectname","typeName":"String"},{"logicalName":"ate_qboid","displayName":"QBO ID","typeName":"String"},{"logicalName":"ate_qbourl","displayName":"QBO Url","typeName":"String"},{"logicalName":"ate_refundnotes","displayName":"Refund Notes","typeName":"Memo"},{"logicalName":"ate_retrostatusreturned","displayName":"Retro Status Returned?","typeName":"Picklist"},{"logicalName":"ate_retrostatusreturnedname","displayName":"ate_retrostatusreturnedname","typeName":"Virtual"},{"logicalName":"ate_sentindemnityform_t","displayName":" Sent Indemnity Form?","typeName":"Picklist"},{"logicalName":"ate_sentindemnityform_tname","displayName":"ate_sentindemnityform_tname","typeName":"Virtual"},{"logicalName":"ate_siloid","displayName":"SILO ID","typeName":"String"},{"logicalName":"ate_ubi","displayName":"UBI #","typeName":"String"},{"logicalName":"ate_welcomeformsent_t","displayName":" Welcome Form Sent?","typeName":"Picklist"},{"logicalName":"ate_welcomeformsent_tname","displayName":"ate_welcomeformsent_tname","typeName":"Virtual"},{"logicalName":"businesstypecode","displayName":"Business Type","typeName":"Picklist"},{"logicalName":"businesstypecodename","displayName":"businesstypecodename","typeName":"Virtual"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyexternalparty","displayName":"Created By (External Party)","typeName":"Lookup"},{"logicalName":"createdbyexternalpartyname","displayName":"createdbyexternalpartyname","typeName":"String"},{"logicalName":"createdbyexternalpartyyominame","displayName":"createdbyexternalpartyyominame","typeName":"String"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"creditlimit","displayName":"Credit Limit","typeName":"Money"},{"logicalName":"creditlimit_base","displayName":"Credit Limit (Base)","typeName":"Money"},{"logicalName":"creditonhold","displayName":"Credit Hold","typeName":"Boolean"},{"logicalName":"creditonholdname","displayName":"creditonholdname","typeName":"Virtual"},{"logicalName":"customersizecode","displayName":"Customer Size","typeName":"Picklist"},{"logicalName":"customersizecodename","displayName":"customersizecodename","typeName":"Virtual"},{"logicalName":"customertypecode","displayName":"Relationship Type","typeName":"Picklist"},{"logicalName":"customertypecodename","displayName":"customertypecodename","typeName":"Virtual"},{"logicalName":"defaultpricelevelid","displayName":"Price List","typeName":"Lookup"},{"logicalName":"defaultpricelevelidname","displayName":"defaultpricelevelidname","typeName":"String"},{"logicalName":"description","displayName":"Description","typeName":"Memo"},{"logicalName":"donotbulkemail","displayName":"Do not allow Bulk Emails","typeName":"Boolean"},{"logicalName":"donotbulkemailname","displayName":"donotbulkemailname","typeName":"Virtual"},{"logicalName":"donotbulkpostalmail","displayName":"Do not allow Bulk Mails","typeName":"Boolean"},{"logicalName":"donotbulkpostalmailname","displayName":"donotbulkpostalmailname","typeName":"Virtual"},{"logicalName":"donotemail","displayName":"Do not allow Emails","typeName":"Boolean"},{"logicalName":"donotemailname","displayName":"donotemailname","typeName":"Virtual"},{"logicalName":"donotfax","displayName":"Do not allow Faxes","typeName":"Boolean"},{"logicalName":"donotfaxname","displayName":"donotfaxname","typeName":"Virtual"},{"logicalName":"donotphone","displayName":"Do not allow Phone Calls","typeName":"Boolean"},{"logicalName":"donotphonename","displayName":"donotphonename","typeName":"Virtual"},{"logicalName":"donotpostalmail","displayName":"Do not allow Mails","typeName":"Boolean"},{"logicalName":"donotpostalmailname","displayName":"donotpostalmailname","typeName":"Virtual"},{"logicalName":"donotsendmarketingmaterialname","displayName":"donotsendmarketingmaterialname","typeName":"Virtual"},{"logicalName":"donotsendmm","displayName":"Send Marketing Materials","typeName":"Boolean"},{"logicalName":"emailaddress1","displayName":"Email","typeName":"String"},{"logicalName":"emailaddress2","displayName":"Email Address 2","typeName":"String"},{"logicalName":"emailaddress3","displayName":"Email Address 3","typeName":"String"},{"logicalName":"entityimage","displayName":"Default Image","typeName":"Image"},{"logicalName":"entityimageid","displayName":"Entity Image Id","typeName":"Uniqueidentifier"},{"logicalName":"entityimage_timestamp","displayName":"entityimage_timestamp","typeName":"BigInt"},{"logicalName":"entityimage_url","displayName":"entityimage_url","typeName":"String"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"fax","displayName":"Fax","typeName":"String"},{"logicalName":"followemail","displayName":"Follow Email Activity","typeName":"Boolean"},{"logicalName":"followemailname","displayName":"followemailname","typeName":"Virtual"},{"logicalName":"ftpsiteurl","displayName":"FTP Site","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"industrycode","displayName":"Industry Code","typeName":"Picklist"},{"logicalName":"industrycodename","displayName":"industrycodename","typeName":"Virtual"},{"logicalName":"isprivate","displayName":"isprivate","typeName":"Boolean"},{"logicalName":"isprivatename","displayName":"isprivatename","typeName":"Virtual"},{"logicalName":"lastonholdtime","displayName":"Last On Hold Time","typeName":"DateTime"},{"logicalName":"lastusedincampaign","displayName":"Last Date Included in Campaign","typeName":"DateTime"},{"logicalName":"marketcap","displayName":"Market Capitalization","typeName":"Money"},{"logicalName":"marketcap_base","displayName":"Market Capitalization (Base)","typeName":"Money"},{"logicalName":"marketingonly","displayName":"Marketing Only","typeName":"Boolean"},{"logicalName":"marketingonlyname","displayName":"marketingonlyname","typeName":"Virtual"},{"logicalName":"masteraccountidname","displayName":"masteraccountidname","typeName":"String"},{"logicalName":"masteraccountidyominame","displayName":"masteraccountidyominame","typeName":"String"},{"logicalName":"masterid","displayName":"Master ID","typeName":"Lookup"},{"logicalName":"merged","displayName":"Merged","typeName":"Boolean"},{"logicalName":"mergedname","displayName":"mergedname","typeName":"Virtual"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyexternalparty","displayName":"Modified By (External Party)","typeName":"Lookup"},{"logicalName":"modifiedbyexternalpartyname","displayName":"modifiedbyexternalpartyname","typeName":"String"},{"logicalName":"modifiedbyexternalpartyyominame","displayName":"modifiedbyexternalpartyyominame","typeName":"String"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"msa_managingpartnerid","displayName":"Managing Partner","typeName":"Lookup"},{"logicalName":"msa_managingpartneridname","displayName":"msa_managingpartneridname","typeName":"String"},{"logicalName":"msa_managingpartneridyominame","displayName":"msa_managingpartneridyominame","typeName":"String"},{"logicalName":"msdyn_accountkpiid","displayName":"KPI","typeName":"Lookup"},{"logicalName":"msdyn_accountkpiidname","displayName":"msdyn_accountkpiidname","typeName":"String"},{"logicalName":"msdyn_gdproptout","displayName":"GDPR Optout","typeName":"Boolean"},{"logicalName":"msdyn_gdproptoutname","displayName":"msdyn_gdproptoutname","typeName":"Virtual"},{"logicalName":"msdyn_primarytimezone","displayName":"Primary Time Zone","typeName":"Integer"},{"logicalName":"msdyn_salesaccelerationinsightid","displayName":"Sales Acceleration Insights ID","typeName":"Lookup"},{"logicalName":"msdyn_salesaccelerationinsightidname","displayName":"msdyn_salesaccelerationinsightidname","typeName":"String"},{"logicalName":"msdyn_segmentid","displayName":"Segment Id","typeName":"Lookup"},{"logicalName":"msdyn_segmentidname","displayName":"msdyn_segmentidname","typeName":"String"},{"logicalName":"name","displayName":"Account Name","typeName":"String"},{"logicalName":"numberofemployees","displayName":"Number of Employees","typeName":"Integer"},{"logicalName":"onholdtime","displayName":"On Hold Time (Minutes)","typeName":"Integer"},{"logicalName":"opendeals","displayName":"Open Deals","typeName":"Integer"},{"logicalName":"opendeals_date","displayName":"Open Deals (Last Updated On)","typeName":"DateTime"},{"logicalName":"opendeals_state","displayName":"Open Deals (State)","typeName":"Integer"},{"logicalName":"openrevenue","displayName":"Open Revenue","typeName":"Money"},{"logicalName":"openrevenue_base","displayName":"Open Revenue (Base)","typeName":"Money"},{"logicalName":"openrevenue_date","displayName":"Open Revenue (Last Updated On)","typeName":"DateTime"},{"logicalName":"openrevenue_state","displayName":"Open Revenue (State)","typeName":"Integer"},{"logicalName":"originatingleadid","displayName":"Originating Lead","typeName":"Lookup"},{"logicalName":"originatingleadidname","displayName":"originatingleadidname","typeName":"String"},{"logicalName":"originatingleadidyominame","displayName":"originatingleadidyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"ownershipcode","displayName":"Ownership","typeName":"Picklist"},{"logicalName":"ownershipcodename","displayName":"ownershipcodename","typeName":"Virtual"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"parentaccountid","displayName":"Parent Account","typeName":"Lookup"},{"logicalName":"parentaccountidname","displayName":"parentaccountidname","typeName":"String"},{"logicalName":"parentaccountidyominame","displayName":"parentaccountidyominame","typeName":"String"},{"logicalName":"participatesinworkflow","displayName":"Participates in Workflow","typeName":"Boolean"},{"logicalName":"participatesinworkflowname","displayName":"participatesinworkflowname","typeName":"Virtual"},{"logicalName":"paymenttermscode","displayName":"Payment Terms","typeName":"Picklist"},{"logicalName":"paymenttermscodename","displayName":"paymenttermscodename","typeName":"Virtual"},{"logicalName":"preferredappointmentdaycode","displayName":"Preferred Day","typeName":"Picklist"},{"logicalName":"preferredappointmentdaycodename","displayName":"preferredappointmentdaycodename","typeName":"Virtual"},{"logicalName":"preferredappointmenttimecode","displayName":"Preferred Time","typeName":"Picklist"},{"logicalName":"preferredappointmenttimecodename","displayName":"preferredappointmenttimecodename","typeName":"Virtual"},{"logicalName":"preferredcontactmethodcode","displayName":"Preferred Method of Contact","typeName":"Picklist"},{"logicalName":"preferredcontactmethodcodename","displayName":"preferredcontactmethodcodename","typeName":"Virtual"},{"logicalName":"preferredequipmentid","displayName":"Preferred Facility/Equipment","typeName":"Lookup"},{"logicalName":"preferredequipmentidname","displayName":"preferredequipmentidname","typeName":"String"},{"logicalName":"preferredserviceid","displayName":"Preferred Service","typeName":"Lookup"},{"logicalName":"preferredserviceidname","displayName":"preferredserviceidname","typeName":"String"},{"logicalName":"preferredsystemuserid","displayName":"Preferred User","typeName":"Lookup"},{"logicalName":"preferredsystemuseridname","displayName":"preferredsystemuseridname","typeName":"String"},{"logicalName":"preferredsystemuseridyominame","displayName":"preferredsystemuseridyominame","typeName":"String"},{"logicalName":"primarycontactid","displayName":"Primary Contact","typeName":"Lookup"},{"logicalName":"primarycontactidname","displayName":"primarycontactidname","typeName":"String"},{"logicalName":"primarycontactidyominame","displayName":"primarycontactidyominame","typeName":"String"},{"logicalName":"primarysatoriid","displayName":"Primary Satori ID","typeName":"String"},{"logicalName":"primarytwitterid","displayName":"Primary Twitter ID","typeName":"String"},{"logicalName":"processid","displayName":"Process","typeName":"Uniqueidentifier"},{"logicalName":"revenue","displayName":"Annual Revenue","typeName":"Money"},{"logicalName":"revenue_base","displayName":"Annual Revenue (Base)","typeName":"Money"},{"logicalName":"sharesoutstanding","displayName":"Shares Outstanding","typeName":"Integer"},{"logicalName":"shippingmethodcode","displayName":"Shipping Method","typeName":"Picklist"},{"logicalName":"shippingmethodcodename","displayName":"shippingmethodcodename","typeName":"Virtual"},{"logicalName":"sic","displayName":"SIC Code","typeName":"String"},{"logicalName":"slaid","displayName":"SLA","typeName":"Lookup"},{"logicalName":"slainvokedid","displayName":"Last SLA applied","typeName":"Lookup"},{"logicalName":"slainvokedidname","displayName":"slainvokedidname","typeName":"String"},{"logicalName":"slaname","displayName":"slaname","typeName":"String"},{"logicalName":"stageid","displayName":"(Deprecated) Process Stage","typeName":"Uniqueidentifier"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"stockexchange","displayName":"Stock Exchange","typeName":"String"},{"logicalName":"teamsfollowed","displayName":"TeamsFollowed","typeName":"Integer"},{"logicalName":"telephone1","displayName":"Main Phone","typeName":"String"},{"logicalName":"telephone2","displayName":"Other Phone","typeName":"String"},{"logicalName":"telephone3","displayName":"Telephone 3","typeName":"String"},{"logicalName":"territorycode","displayName":"Territory Code","typeName":"Picklist"},{"logicalName":"territorycodename","displayName":"territorycodename","typeName":"Virtual"},{"logicalName":"territoryid","displayName":"Territory","typeName":"Lookup"},{"logicalName":"territoryidname","displayName":"territoryidname","typeName":"String"},{"logicalName":"tickersymbol","displayName":"Ticker Symbol","typeName":"String"},{"logicalName":"timespentbymeonemailandmeetings","displayName":"Time Spent by me","typeName":"String"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"traversedpath","displayName":"(Deprecated) Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"},{"logicalName":"websiteurl","displayName":"Website","typeName":"String"},{"logicalName":"yominame","displayName":"Yomi Account Name","typeName":"String"}]},{"id":"activitypointer","label":"Activity","logicalName":"activitypointer","schemaName":"ActivityPointer","fields":[{"logicalName":"activityadditionalparams","displayName":"Activity Additional Parameters","typeName":"Memo"},{"logicalName":"activityid","displayName":"Activity","typeName":"Uniqueidentifier"},{"logicalName":"activitytypecode","displayName":"Activity Type","typeName":"EntityName"},{"logicalName":"activitytypecodename","displayName":"activitytypecodename","typeName":"Virtual"},{"logicalName":"actualdurationminutes","displayName":"Actual Duration","typeName":"Integer"},{"logicalName":"actualend","displayName":"Actual End","typeName":"DateTime"},{"logicalName":"actualstart","displayName":"Actual Start","typeName":"DateTime"},{"logicalName":"allparties","displayName":"All Activity Parties","typeName":"PartyList"},{"logicalName":"community","displayName":"Social Channel","typeName":"Picklist"},{"logicalName":"communityname","displayName":"communityname","typeName":"Virtual"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Date Created","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"deliverylastattemptedon","displayName":"Date Delivery Last Attempted","typeName":"DateTime"},{"logicalName":"deliveryprioritycode","displayName":"Delivery Priority","typeName":"Picklist"},{"logicalName":"deliveryprioritycodename","displayName":"deliveryprioritycodename","typeName":"Virtual"},{"logicalName":"description","displayName":"Description","typeName":"Memo"},{"logicalName":"descriptionblobid","displayName":"Description File Id","typeName":"File"},{"logicalName":"descriptionblobid_name","displayName":"descriptionblobid_name","typeName":"String"},{"logicalName":"exchangeitemid","displayName":"Exchange Item ID","typeName":"String"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"exchangeweblink","displayName":"Exchange WebLink","typeName":"String"},{"logicalName":"formattedscheduledend","displayName":"Formatted End Date","typeName":"DateTime"},{"logicalName":"formattedscheduledstart","displayName":"Formatted Start Date","typeName":"DateTime"},{"logicalName":"instancetypecode","displayName":"Recurring Instance Type","typeName":"Picklist"},{"logicalName":"instancetypecodename","displayName":"instancetypecodename","typeName":"Virtual"},{"logicalName":"isbilled","displayName":"Is Billed","typeName":"Boolean"},{"logicalName":"isbilledname","displayName":"isbilledname","typeName":"Virtual"},{"logicalName":"ismapiprivate","displayName":"Is Private","typeName":"Boolean"},{"logicalName":"ismapiprivatename","displayName":"ismapiprivatename","typeName":"Virtual"},{"logicalName":"isregularactivity","displayName":"Is Regular Activity","typeName":"Boolean"},{"logicalName":"isregularactivityname","displayName":"isregularactivityname","typeName":"Virtual"},{"logicalName":"isworkflowcreated","displayName":"Is Workflow Created","typeName":"Boolean"},{"logicalName":"isworkflowcreatedname","displayName":"isworkflowcreatedname","typeName":"Virtual"},{"logicalName":"lastonholdtime","displayName":"Last On Hold Time","typeName":"DateTime"},{"logicalName":"leftvoicemail","displayName":"Left Voice Mail","typeName":"Boolean"},{"logicalName":"leftvoicemailname","displayName":"leftvoicemailname","typeName":"Virtual"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Last Updated","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"onholdtime","displayName":"On Hold Time (Minutes)","typeName":"Integer"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"postponeactivityprocessinguntil","displayName":"Delay activity processing until","typeName":"DateTime"},{"logicalName":"prioritycode","displayName":"Priority","typeName":"Picklist"},{"logicalName":"prioritycodename","displayName":"prioritycodename","typeName":"Virtual"},{"logicalName":"processid","displayName":"Process","typeName":"Uniqueidentifier"},{"logicalName":"regardingobjectid","displayName":"Regarding","typeName":"Lookup"},{"logicalName":"regardingobjectidname","displayName":"regardingobjectidname","typeName":"String"},{"logicalName":"regardingobjectidyominame","displayName":"regardingobjectidyominame","typeName":"String"},{"logicalName":"regardingobjecttypecode","displayName":"regardingobjecttypecode","typeName":"EntityName"},{"logicalName":"scheduleddurationminutes","displayName":"Scheduled Duration","typeName":"Integer"},{"logicalName":"scheduledend","displayName":"Due Date","typeName":"DateTime"},{"logicalName":"scheduledstart","displayName":"Start Date","typeName":"DateTime"},{"logicalName":"sendermailboxid","displayName":"Sender's Mailbox","typeName":"Lookup"},{"logicalName":"sendermailboxidname","displayName":"sendermailboxidname","typeName":"String"},{"logicalName":"senton","displayName":"Date Sent","typeName":"DateTime"},{"logicalName":"seriesid","displayName":"Series Id","typeName":"Uniqueidentifier"},{"logicalName":"serviceid","displayName":"Service","typeName":"Lookup"},{"logicalName":"serviceidname","displayName":"serviceidname","typeName":"String"},{"logicalName":"slaid","displayName":"SLA","typeName":"Lookup"},{"logicalName":"slainvokedid","displayName":"Last SLA applied","typeName":"Lookup"},{"logicalName":"slainvokedidname","displayName":"slainvokedidname","typeName":"String"},{"logicalName":"slaname","displayName":"slaname","typeName":"String"},{"logicalName":"sortdate","displayName":"Sort Date","typeName":"DateTime"},{"logicalName":"stageid","displayName":"(Deprecated) Process Stage","typeName":"Uniqueidentifier"},{"logicalName":"statecode","displayName":"Activity Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"subject","displayName":"Subject","typeName":"String"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"traversedpath","displayName":"(Deprecated) Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"annotation","label":"Note","logicalName":"annotation","schemaName":"Annotation","fields":[{"logicalName":"annotationid","displayName":"Note","typeName":"Uniqueidentifier"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"documentbody","displayName":"Document","typeName":"String"},{"logicalName":"dummyfilename","displayName":"File Name(deprecated)","typeName":"String"},{"logicalName":"dummyregarding","displayName":"Regarding(deprecated)","typeName":"String"},{"logicalName":"filename","displayName":"File Name","typeName":"String"},{"logicalName":"filepointer","displayName":"File Pointer","typeName":"String"},{"logicalName":"filesize","displayName":"File Size (Bytes)","typeName":"Integer"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"isautonomouslycreated","displayName":"Is autonomously created","typeName":"Boolean"},{"logicalName":"isautonomouslycreatedname","displayName":"isautonomouslycreatedname","typeName":"Virtual"},{"logicalName":"isdocument","displayName":"Is Document","typeName":"Boolean"},{"logicalName":"isdocumentname","displayName":"isdocumentname","typeName":"Virtual"},{"logicalName":"isprivate","displayName":"isprivate","typeName":"Boolean"},{"logicalName":"isprivatename","displayName":"isprivatename","typeName":"Virtual"},{"logicalName":"langid","displayName":"Language ID","typeName":"String"},{"logicalName":"mimetype","displayName":"Mime Type","typeName":"String"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"notetext","displayName":"Description","typeName":"Memo"},{"logicalName":"objectid","displayName":"Regarding","typeName":"Lookup"},{"logicalName":"objectidtypecode","displayName":"Regarding Object Type","typeName":"EntityName"},{"logicalName":"objecttypecode","displayName":"Object Type ","typeName":"EntityName"},{"logicalName":"objecttypecodename","displayName":"objecttypecodename","typeName":"Virtual"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"prefix","displayName":"Prefix","typeName":"String"},{"logicalName":"stepid","displayName":"Step Id","typeName":"String"},{"logicalName":"storagepointer","displayName":"Storage Pointer","typeName":"String"},{"logicalName":"subject","displayName":"Title","typeName":"String"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_accountactivationflow","label":"Account Activation Flow","logicalName":"ate_accountactivationflow","schemaName":"ate_accountactivationflow","fields":[{"logicalName":"activestageid","displayName":"Active Stage","typeName":"Lookup"},{"logicalName":"activestageidname","displayName":"activestageidname","typeName":"String"},{"logicalName":"activestagestartedon","displayName":"Active Stage Started On","typeName":"DateTime"},{"logicalName":"bpf_accountid","displayName":"Account","typeName":"Lookup"},{"logicalName":"bpf_accountidname","displayName":"bpf_accountidname","typeName":"String"},{"logicalName":"bpf_accountidyominame","displayName":"bpf_accountidyominame","typeName":"String"},{"logicalName":"bpf_duration","displayName":"Duration","typeName":"Integer"},{"logicalName":"bpf_name","displayName":"Name","typeName":"String"},{"logicalName":"businessprocessflowinstanceid","displayName":"Account Activation Flow","typeName":"Uniqueidentifier"},{"logicalName":"completedon","displayName":"Completed On","typeName":"DateTime"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"organizationid","displayName":"Organization Id","typeName":"Lookup"},{"logicalName":"organizationidname","displayName":"organizationidname","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"processid","displayName":"Process","typeName":"Lookup"},{"logicalName":"processidname","displayName":"processidname","typeName":"String"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"traversedpath","displayName":"Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_accountclosureflow","label":"Account Closure Flow","logicalName":"ate_accountclosureflow","schemaName":"ate_accountclosureflow","fields":[{"logicalName":"activestageid","displayName":"Active Stage","typeName":"Lookup"},{"logicalName":"activestageidname","displayName":"activestageidname","typeName":"String"},{"logicalName":"activestagestartedon","displayName":"Active Stage Started On","typeName":"DateTime"},{"logicalName":"bpf_accountid","displayName":"Account","typeName":"Lookup"},{"logicalName":"bpf_accountidname","displayName":"bpf_accountidname","typeName":"String"},{"logicalName":"bpf_accountidyominame","displayName":"bpf_accountidyominame","typeName":"String"},{"logicalName":"bpf_duration","displayName":"Duration","typeName":"Integer"},{"logicalName":"bpf_name","displayName":"Name","typeName":"String"},{"logicalName":"businessprocessflowinstanceid","displayName":"Account Closure Flow","typeName":"Uniqueidentifier"},{"logicalName":"completedon","displayName":"Completed On","typeName":"DateTime"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"organizationid","displayName":"Organization Id","typeName":"Lookup"},{"logicalName":"organizationidname","displayName":"organizationidname","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"processid","displayName":"Process","typeName":"Lookup"},{"logicalName":"processidname","displayName":"processidname","typeName":"String"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"traversedpath","displayName":"Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_billing","label":"Billing","logicalName":"ate_billing","schemaName":"ate_Billing","fields":[{"logicalName":"ate_account","displayName":"Account","typeName":"Lookup"},{"logicalName":"ate_accountname","displayName":"ate_accountname","typeName":"String"},{"logicalName":"ate_accountyominame","displayName":"ate_accountyominame","typeName":"String"},{"logicalName":"ate_billingid","displayName":"Billing","typeName":"Uniqueidentifier"},{"logicalName":"ate_name","displayName":"Name","typeName":"String"},{"logicalName":"ate_paymentdate","displayName":"Payment Date","typeName":"DateTime"},{"logicalName":"ate_qboid","displayName":"QBO ID","typeName":"String"},{"logicalName":"ate_qbosynctoken","displayName":"QBO Sync Token","typeName":"String"},{"logicalName":"ate_qbourl","displayName":"QBO Url","typeName":"String"},{"logicalName":"ate_referenceno","displayName":"Reference No.","typeName":"String"},{"logicalName":"ate_totalamount","displayName":"Total Amount","typeName":"Money"},{"logicalName":"ate_totalamount_base","displayName":"Total Amount (Base)","typeName":"Money"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_customnotification","label":"Custom Notification","logicalName":"ate_customnotification","schemaName":"ate_CustomNotification","fields":[{"logicalName":"ate_content","displayName":"Content","typeName":"String"},{"logicalName":"ate_customnotificationid","displayName":"Custom Notification","typeName":"Uniqueidentifier"},{"logicalName":"ate_name","displayName":"Title","typeName":"String"},{"logicalName":"ate_recipientemail","displayName":"Recipient Email","typeName":"String"},{"logicalName":"ate_sent","displayName":"Sent?","typeName":"Boolean"},{"logicalName":"ate_sentname","displayName":"ate_sentname","typeName":"Virtual"},{"logicalName":"ate_subject","displayName":"Subject","typeName":"String"},{"logicalName":"ate_targeturl","displayName":"Target Url","typeName":"String"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_hospitality","label":"Refund History","logicalName":"ate_hospitality","schemaName":"ate_Hospitality","fields":[{"logicalName":"ate_account","displayName":"Account","typeName":"Lookup"},{"logicalName":"ate_accountname","displayName":"ate_accountname","typeName":"String"},{"logicalName":"ate_accountyominame","displayName":"ate_accountyominame","typeName":"String"},{"logicalName":"ate_finaldevelopedlosses","displayName":"Final Developed Losses","typeName":"Money"},{"logicalName":"ate_finaldevelopedlosses_base","displayName":"Final Developed Losses (Base)","typeName":"Money"},{"logicalName":"ate_holdback","displayName":"Holdback","typeName":"Money"},{"logicalName":"ate_holdback_base","displayName":"Holdback (Base)","typeName":"Money"},{"logicalName":"ate_hospitalityid","displayName":"Hospitality","typeName":"Uniqueidentifier"},{"logicalName":"ate_impactongroupadjustment","displayName":"Impact On Group Adjustment","typeName":"Money"},{"logicalName":"ate_impactongroupadjustment_base","displayName":"Impact On Group Adjustment (Base)","typeName":"Money"},{"logicalName":"ate_industry","displayName":"Industry","typeName":"Picklist"},{"logicalName":"ate_industryname","displayName":"ate_industryname","typeName":"Virtual"},{"logicalName":"ate_lossratio","displayName":"Loss Ratio","typeName":"Decimal"},{"logicalName":"ate_name","displayName":"Name","typeName":"String"},{"logicalName":"ate_ndadjustment","displayName":"2nd Adjustment","typeName":"Money"},{"logicalName":"ate_ndadjustmenton","displayName":"2nd Adjustment On","typeName":"DateTime"},{"logicalName":"ate_ndadjustment_base","displayName":"2nd Adjustment (Base)","typeName":"Money"},{"logicalName":"ate_netprogramrefund","displayName":"Net Program Refund","typeName":"Money"},{"logicalName":"ate_netprogramrefund_base","displayName":"Net Program Refund (Base)","typeName":"Money"},{"logicalName":"ate_netrefunddiff","displayName":"Net Refund Diff","typeName":"Decimal"},{"logicalName":"ate_netrefundimported","displayName":"Net Refund (Imported)","typeName":"Money"},{"logicalName":"ate_netrefundimported_base","displayName":"Net Refund (Imported) (Base)","typeName":"Money"},{"logicalName":"ate_rdadjustment","displayName":"3rd Adjustment","typeName":"Money"},{"logicalName":"ate_rdadjustmenton","displayName":"3rd Adjustment On","typeName":"DateTime"},{"logicalName":"ate_rdadjustment_base","displayName":"3rd Adjustment (Base)","typeName":"Money"},{"logicalName":"ate_retromonth","displayName":"Retro Month","typeName":"Picklist"},{"logicalName":"ate_retromonthname","displayName":"ate_retromonthname","typeName":"Virtual"},{"logicalName":"ate_retroyear","displayName":"Retro Year","typeName":"Picklist"},{"logicalName":"ate_retroyearname","displayName":"ate_retroyearname","typeName":"Virtual"},{"logicalName":"ate_servicefeespaid","displayName":"Service Fees Paid","typeName":"Money"},{"logicalName":"ate_servicefeespaid_base","displayName":"Service Fees Paid (Base)","typeName":"Money"},{"logicalName":"ate_stadjustment","displayName":"1st Adjustment","typeName":"Money"},{"logicalName":"ate_stadjustmenton","displayName":"1st Adjustment On","typeName":"DateTime"},{"logicalName":"ate_stadjustment_base","displayName":"1st Adjustment  (Base)","typeName":"Money"},{"logicalName":"ate_standardpremium","displayName":"Standard Premium","typeName":"Money"},{"logicalName":"ate_standardpremium_base","displayName":"Standard Premium (Base)","typeName":"Money"},{"logicalName":"ate_totaladjdiff","displayName":"Total Adj Diff","typeName":"Decimal"},{"logicalName":"ate_totaladjimported","displayName":"Total Adj (Imported)","typeName":"Money"},{"logicalName":"ate_totaladjimported_base","displayName":"Total Adj (Imported) (Base)","typeName":"Money"},{"logicalName":"ate_totaladjustment","displayName":"Total Adjustment","typeName":"Money"},{"logicalName":"ate_totaladjustment_base","displayName":"Total Adjustment (Base)","typeName":"Money"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_noteaudit","label":"Note Audit","logicalName":"ate_noteaudit","schemaName":"ate_NoteAudit","fields":[{"logicalName":"ate_account","displayName":"Account","typeName":"Lookup"},{"logicalName":"ate_accountname","displayName":"ate_accountname","typeName":"String"},{"logicalName":"ate_accountyominame","displayName":"ate_accountyominame","typeName":"String"},{"logicalName":"ate_event","displayName":"Event","typeName":"Picklist"},{"logicalName":"ate_eventname","displayName":"ate_eventname","typeName":"Virtual"},{"logicalName":"ate_name","displayName":"Name","typeName":"String"},{"logicalName":"ate_newvalue","displayName":"New Value","typeName":"Memo"},{"logicalName":"ate_noteauditid","displayName":"Note Audit","typeName":"Uniqueidentifier"},{"logicalName":"ate_oldvalue","displayName":"Old Value","typeName":"Memo"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_prospect","label":"Prospect","logicalName":"ate_prospect","schemaName":"ate_Prospect","fields":[{"logicalName":"ate_accessgrantedtocac_t","displayName":" Access granted to CAC?","typeName":"Picklist"},{"logicalName":"ate_accessgrantedtocac_tname","displayName":"ate_accessgrantedtocac_tname","typeName":"Virtual"},{"logicalName":"ate_account","displayName":"Account","typeName":"Lookup"},{"logicalName":"ate_accountid","displayName":"Account Id","typeName":"String"},{"logicalName":"ate_accountname","displayName":"ate_accountname","typeName":"String"},{"logicalName":"ate_accountyominame","displayName":"ate_accountyominame","typeName":"String"},{"logicalName":"ate_authorizationreturned_t","displayName":" Authorization returned?","typeName":"Picklist"},{"logicalName":"ate_authorizationreturned_tname","displayName":"ate_authorizationreturned_tname","typeName":"Virtual"},{"logicalName":"ate_awbmember","displayName":"AWB Member","typeName":"Boolean"},{"logicalName":"ate_awbmembername","displayName":"ate_awbmembername","typeName":"Virtual"},{"logicalName":"ate_awbmembershipdetermination_t","displayName":" AWB Membership determination?","typeName":"Picklist"},{"logicalName":"ate_awbmembershipdetermination_tname","displayName":"ate_awbmembershipdetermination_tname","typeName":"Virtual"},{"logicalName":"ate_city","displayName":"City","typeName":"String"},{"logicalName":"ate_completeaccountinfopage_t","displayName":"Complete Account Info page?","typeName":"Picklist"},{"logicalName":"ate_completeaccountinfopage_tname","displayName":"ate_completeaccountinfopage_tname","typeName":"Virtual"},{"logicalName":"ate_currentexprfactor","displayName":"Current Expr Factor","typeName":"Decimal"},{"logicalName":"ate_followupcalldetermineonboardingdecision","displayName":" Follow up call- determine onboarding decision","typeName":"Boolean"},{"logicalName":"ate_followupcalldetermineonboardingdecisionname","displayName":"ate_followupcalldetermineonboardingdecisionname","typeName":"Virtual"},{"logicalName":"ate_group","displayName":"Group","typeName":"Lookup"},{"logicalName":"ate_groupname","displayName":"ate_groupname","typeName":"String"},{"logicalName":"ate_industry","displayName":"Industry","typeName":"Picklist"},{"logicalName":"ate_industryname","displayName":"ate_industryname","typeName":"Virtual"},{"logicalName":"ate_industry_pre","displayName":"Industry","typeName":"MultiSelectPicklist"},{"logicalName":"ate_industry_prename","displayName":"ate_industry_prename","typeName":"Virtual"},{"logicalName":"ate_name","displayName":"Name","typeName":"String"},{"logicalName":"ate_parentaccount","displayName":"Parent Account","typeName":"Lookup"},{"logicalName":"ate_parentaccountname","displayName":"ate_parentaccountname","typeName":"String"},{"logicalName":"ate_parentaccountyominame","displayName":"ate_parentaccountyominame","typeName":"String"},{"logicalName":"ate_phone","displayName":"Phone","typeName":"String"},{"logicalName":"ate_premiumrangehigh","displayName":" Premium Range High","typeName":"Money"},{"logicalName":"ate_premiumrangehigh_base","displayName":" Premium Range High (Base)","typeName":"Money"},{"logicalName":"ate_premiumrangelow","displayName":" Premium Range Low","typeName":"Money"},{"logicalName":"ate_premiumrangelow_base","displayName":" Premium Range Low (Base)","typeName":"Money"},{"logicalName":"ate_primarycontact","displayName":"Primary Contact","typeName":"Lookup"},{"logicalName":"ate_primarycontactname","displayName":"ate_primarycontactname","typeName":"String"},{"logicalName":"ate_primarycontactyominame","displayName":"ate_primarycontactyominame","typeName":"String"},{"logicalName":"ate_prospectid","displayName":"Prospect","typeName":"Uniqueidentifier"},{"logicalName":"ate_questionnairereturned_t","displayName":" Questionnaire Returned?","typeName":"Picklist"},{"logicalName":"ate_questionnairereturned_tname","displayName":"ate_questionnairereturned_tname","typeName":"Virtual"},{"logicalName":"ate_retrogroupstartdate","displayName":"Retro Group Start Date","typeName":"DateTime"},{"logicalName":"ate_retroname","displayName":"Retro Name","typeName":"String"},{"logicalName":"ate_schedulesalescalltodiscussprogram_t","displayName":"Schedule sales call to discuss program?","typeName":"Picklist"},{"logicalName":"ate_schedulesalescalltodiscussprogram_tname","displayName":"ate_schedulesalescalltodiscussprogram_tname","typeName":"Virtual"},{"logicalName":"ate_sendauthorization_t","displayName":" Send Authorization?","typeName":"Picklist"},{"logicalName":"ate_sendauthorization_tname","displayName":"ate_sendauthorization_tname","typeName":"Virtual"},{"logicalName":"ate_sendcompletedreviewpackettoprospect_t","displayName":" Send completed review packet to prospect?","typeName":"Picklist"},{"logicalName":"ate_sendcompletedreviewpackettoprospect_tname","displayName":"ate_sendcompletedreviewpackettoprospect_tname","typeName":"Virtual"},{"logicalName":"ate_sendcompletedreviewtounderwriting_t","displayName":" Send completed review to underwriting?","typeName":"Picklist"},{"logicalName":"ate_sendcompletedreviewtounderwriting_tname","displayName":"ate_sendcompletedreviewtounderwriting_tname","typeName":"Virtual"},{"logicalName":"ate_sendprospectquestionnaire_t","displayName":"Send Prospect Questionnaire?","typeName":"Picklist"},{"logicalName":"ate_sendprospectquestionnaire_tname","displayName":"ate_sendprospectquestionnaire_tname","typeName":"Virtual"},{"logicalName":"ate_shareauthorizationwithlniawb_t","displayName":" Share Authorization with LNI/AWB?","typeName":"Picklist"},{"logicalName":"ate_shareauthorizationwithlniawb_tname","displayName":"ate_shareauthorizationwithlniawb_tname","typeName":"Virtual"},{"logicalName":"ate_state","displayName":"State","typeName":"String"},{"logicalName":"ate_street1","displayName":"Street 1","typeName":"String"},{"logicalName":"ate_street2","displayName":"Street 2","typeName":"String"},{"logicalName":"ate_ubi","displayName":"UBI #","typeName":"String"},{"logicalName":"ate_zipcode","displayName":"Zip Code","typeName":"String"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"processid","displayName":"Process Id","typeName":"Uniqueidentifier"},{"logicalName":"stageid","displayName":"(Deprecated) Stage Id","typeName":"Uniqueidentifier"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"traversedpath","displayName":"(Deprecated) Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_prospectgroup","label":"Prospect Group","logicalName":"ate_prospectgroup","schemaName":"ate_ProspectGroup","fields":[{"logicalName":"ate_name","displayName":"Name","typeName":"String"},{"logicalName":"ate_prospectgroupid","displayName":"Prospect Group","typeName":"Uniqueidentifier"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_prospecttodos","label":"Prospect TO-DOs","logicalName":"ate_prospecttodos","schemaName":"ate_prospecttodos","fields":[{"logicalName":"activestageid","displayName":"Active Stage","typeName":"Lookup"},{"logicalName":"activestageidname","displayName":"activestageidname","typeName":"String"},{"logicalName":"activestagestartedon","displayName":"Active Stage Started On","typeName":"DateTime"},{"logicalName":"bpf_ate_prospectid","displayName":"Ate_Prospect","typeName":"Lookup"},{"logicalName":"bpf_ate_prospectidname","displayName":"bpf_ate_prospectidname","typeName":"String"},{"logicalName":"bpf_duration","displayName":"Duration","typeName":"Integer"},{"logicalName":"bpf_name","displayName":"Name","typeName":"String"},{"logicalName":"businessprocessflowinstanceid","displayName":"Prospect TO-DOs","typeName":"Uniqueidentifier"},{"logicalName":"completedon","displayName":"Completed On","typeName":"DateTime"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"organizationid","displayName":"Organization Id","typeName":"Lookup"},{"logicalName":"organizationidname","displayName":"organizationidname","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"processid","displayName":"Process","typeName":"Lookup"},{"logicalName":"processidname","displayName":"processidname","typeName":"String"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"traversedpath","displayName":"Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_refund","label":"Refund - Deprecated","logicalName":"ate_refund","schemaName":"ate_Refund","fields":[{"logicalName":"ate_account","displayName":"Account","typeName":"Lookup"},{"logicalName":"ate_accountname","displayName":"ate_accountname","typeName":"String"},{"logicalName":"ate_accountyominame","displayName":"ate_accountyominame","typeName":"String"},{"logicalName":"ate_finaldevelopedlosses","displayName":"Final Developed Losses","typeName":"Money"},{"logicalName":"ate_finaldevelopedlosses_base","displayName":"Final Developed Losses (Base)","typeName":"Money"},{"logicalName":"ate_impactongroupadjustment","displayName":"Impact On Group Adjustment","typeName":"Money"},{"logicalName":"ate_impactongroupadjustment_base","displayName":"Impact On Group Adjustment (Base)","typeName":"Money"},{"logicalName":"ate_industry","displayName":"Industry","typeName":"Picklist"},{"logicalName":"ate_industryname","displayName":"ate_industryname","typeName":"Virtual"},{"logicalName":"ate_lossratio","displayName":"Loss Ratio","typeName":"Decimal"},{"logicalName":"ate_name","displayName":"Name","typeName":"String"},{"logicalName":"ate_refundid","displayName":"Refund","typeName":"Uniqueidentifier"},{"logicalName":"ate_retroyear","displayName":"Retro Year","typeName":"Picklist"},{"logicalName":"ate_retroyearname","displayName":"ate_retroyearname","typeName":"Virtual"},{"logicalName":"ate_servicefeespaid","displayName":"Service Fees Paid","typeName":"Money"},{"logicalName":"ate_servicefeespaid_base","displayName":"Service Fees Paid (Base)","typeName":"Money"},{"logicalName":"ate_stadjustment","displayName":"1st Adjustment ","typeName":"Money"},{"logicalName":"ate_stadjustment_base","displayName":"1st Adjustment  (Base)","typeName":"Money"},{"logicalName":"ate_standardpremium","displayName":"Standard Premium","typeName":"Money"},{"logicalName":"ate_standardpremium_base","displayName":"Standard Premium (Base)","typeName":"Money"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"ate_relatedcontact","label":"Related Contact","logicalName":"ate_relatedcontact","schemaName":"ate_RelatedContact","fields":[{"logicalName":"ate_account","displayName":"Account","typeName":"Lookup"},{"logicalName":"ate_accountname","displayName":"ate_accountname","typeName":"String"},{"logicalName":"ate_accountyominame","displayName":"ate_accountyominame","typeName":"String"},{"logicalName":"ate_contact","displayName":"Contact","typeName":"Lookup"},{"logicalName":"ate_contactname","displayName":"ate_contactname","typeName":"String"},{"logicalName":"ate_contacttype","displayName":"Contact Type","typeName":"Picklist"},{"logicalName":"ate_contacttypename","displayName":"ate_contacttypename","typeName":"Virtual"},{"logicalName":"ate_contactyominame","displayName":"ate_contactyominame","typeName":"String"},{"logicalName":"ate_name","displayName":"Name","typeName":"String"},{"logicalName":"ate_relatedcontactid","displayName":"Related Contact","typeName":"Uniqueidentifier"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]},{"id":"contact","label":"Contact","logicalName":"contact","schemaName":"Contact","fields":[{"logicalName":"accountid","displayName":"Account","typeName":"Lookup"},{"logicalName":"accountidname","displayName":"accountidname","typeName":"String"},{"logicalName":"accountidyominame","displayName":"accountidyominame","typeName":"String"},{"logicalName":"accountrolecode","displayName":"Role","typeName":"Picklist"},{"logicalName":"accountrolecodename","displayName":"accountrolecodename","typeName":"Virtual"},{"logicalName":"address1_addressid","displayName":"Address 1: ID","typeName":"Uniqueidentifier"},{"logicalName":"address1_addresstypecode","displayName":"Address 1: Address Type","typeName":"Picklist"},{"logicalName":"address1_addresstypecodename","displayName":"address1_addresstypecodename","typeName":"Virtual"},{"logicalName":"address1_city","displayName":"Address 1: City","typeName":"String"},{"logicalName":"address1_composite","displayName":"Address 1","typeName":"Memo"},{"logicalName":"address1_country","displayName":"Address 1: Country/Region","typeName":"String"},{"logicalName":"address1_county","displayName":"Address 1: County","typeName":"String"},{"logicalName":"address1_fax","displayName":"Address 1: Fax","typeName":"String"},{"logicalName":"address1_freighttermscode","displayName":"Address 1: Freight Terms","typeName":"Picklist"},{"logicalName":"address1_freighttermscodename","displayName":"address1_freighttermscodename","typeName":"Virtual"},{"logicalName":"address1_latitude","displayName":"Address 1: Latitude","typeName":"Double"},{"logicalName":"address1_line1","displayName":"Address 1: Street 1","typeName":"String"},{"logicalName":"address1_line2","displayName":"Address 1: Street 2","typeName":"String"},{"logicalName":"address1_line3","displayName":"Address 1: Street 3","typeName":"String"},{"logicalName":"address1_longitude","displayName":"Address 1: Longitude","typeName":"Double"},{"logicalName":"address1_name","displayName":"Address 1: Name","typeName":"String"},{"logicalName":"address1_postalcode","displayName":"Address 1: ZIP/Postal Code","typeName":"String"},{"logicalName":"address1_postofficebox","displayName":"Address 1: Post Office Box","typeName":"String"},{"logicalName":"address1_primarycontactname","displayName":"Address 1: Primary Contact Name","typeName":"String"},{"logicalName":"address1_shippingmethodcode","displayName":"Address 1: Shipping Method","typeName":"Picklist"},{"logicalName":"address1_shippingmethodcodename","displayName":"address1_shippingmethodcodename","typeName":"Virtual"},{"logicalName":"address1_stateorprovince","displayName":"Address 1: State/Province","typeName":"String"},{"logicalName":"address1_telephone1","displayName":"Address 1: Phone","typeName":"String"},{"logicalName":"address1_telephone2","displayName":"Address 1: Telephone 2","typeName":"String"},{"logicalName":"address1_telephone3","displayName":"Address 1: Telephone 3","typeName":"String"},{"logicalName":"address1_upszone","displayName":"Address 1: UPS Zone","typeName":"String"},{"logicalName":"address1_utcoffset","displayName":"Address 1: UTC Offset","typeName":"Integer"},{"logicalName":"address2_addressid","displayName":"Address 2: ID","typeName":"Uniqueidentifier"},{"logicalName":"address2_addresstypecode","displayName":"Address 2: Address Type","typeName":"Picklist"},{"logicalName":"address2_addresstypecodename","displayName":"address2_addresstypecodename","typeName":"Virtual"},{"logicalName":"address2_city","displayName":"Address 2: City","typeName":"String"},{"logicalName":"address2_composite","displayName":"Address 2","typeName":"Memo"},{"logicalName":"address2_country","displayName":"Address 2: Country/Region","typeName":"String"},{"logicalName":"address2_county","displayName":"Address 2: County","typeName":"String"},{"logicalName":"address2_fax","displayName":"Address 2: Fax","typeName":"String"},{"logicalName":"address2_freighttermscode","displayName":"Address 2: Freight Terms","typeName":"Picklist"},{"logicalName":"address2_freighttermscodename","displayName":"address2_freighttermscodename","typeName":"Virtual"},{"logicalName":"address2_latitude","displayName":"Address 2: Latitude","typeName":"Double"},{"logicalName":"address2_line1","displayName":"Address 2: Street 1","typeName":"String"},{"logicalName":"address2_line2","displayName":"Address 2: Street 2","typeName":"String"},{"logicalName":"address2_line3","displayName":"Address 2: Street 3","typeName":"String"},{"logicalName":"address2_longitude","displayName":"Address 2: Longitude","typeName":"Double"},{"logicalName":"address2_name","displayName":"Address 2: Name","typeName":"String"},{"logicalName":"address2_postalcode","displayName":"Address 2: ZIP/Postal Code","typeName":"String"},{"logicalName":"address2_postofficebox","displayName":"Address 2: Post Office Box","typeName":"String"},{"logicalName":"address2_primarycontactname","displayName":"Address 2: Primary Contact Name","typeName":"String"},{"logicalName":"address2_shippingmethodcode","displayName":"Address 2: Shipping Method","typeName":"Picklist"},{"logicalName":"address2_shippingmethodcodename","displayName":"address2_shippingmethodcodename","typeName":"Virtual"},{"logicalName":"address2_stateorprovince","displayName":"Address 2: State/Province","typeName":"String"},{"logicalName":"address2_telephone1","displayName":"Address 2: Telephone 1","typeName":"String"},{"logicalName":"address2_telephone2","displayName":"Address 2: Telephone 2","typeName":"String"},{"logicalName":"address2_telephone3","displayName":"Address 2: Telephone 3","typeName":"String"},{"logicalName":"address2_upszone","displayName":"Address 2: UPS Zone","typeName":"String"},{"logicalName":"address2_utcoffset","displayName":"Address 2: UTC Offset","typeName":"Integer"},{"logicalName":"address3_addressid","displayName":"Address 3: ID","typeName":"Uniqueidentifier"},{"logicalName":"address3_addresstypecode","displayName":"Address 3: Address Type","typeName":"Picklist"},{"logicalName":"address3_addresstypecodename","displayName":"address3_addresstypecodename","typeName":"Virtual"},{"logicalName":"address3_city","displayName":"Address 3: City","typeName":"String"},{"logicalName":"address3_composite","displayName":"Address 3","typeName":"Memo"},{"logicalName":"address3_country","displayName":"Address3: Country/Region","typeName":"String"},{"logicalName":"address3_county","displayName":"Address 3: County","typeName":"String"},{"logicalName":"address3_fax","displayName":"Address 3: Fax","typeName":"String"},{"logicalName":"address3_freighttermscode","displayName":"Address 3: Freight Terms","typeName":"Picklist"},{"logicalName":"address3_freighttermscodename","displayName":"address3_freighttermscodename","typeName":"Virtual"},{"logicalName":"address3_latitude","displayName":"Address 3: Latitude","typeName":"Double"},{"logicalName":"address3_line1","displayName":"Address3: Street 1","typeName":"String"},{"logicalName":"address3_line2","displayName":"Address3: Street 2","typeName":"String"},{"logicalName":"address3_line3","displayName":"Address3: Street 3","typeName":"String"},{"logicalName":"address3_longitude","displayName":"Address 3: Longitude","typeName":"Double"},{"logicalName":"address3_name","displayName":"Address 3: Name","typeName":"String"},{"logicalName":"address3_postalcode","displayName":"Address3: ZIP/Postal Code","typeName":"String"},{"logicalName":"address3_postofficebox","displayName":"Address 3: Post Office Box","typeName":"String"},{"logicalName":"address3_primarycontactname","displayName":"Address 3: Primary Contact Name","typeName":"String"},{"logicalName":"address3_shippingmethodcode","displayName":"Address 3: Shipping Method","typeName":"Picklist"},{"logicalName":"address3_shippingmethodcodename","displayName":"address3_shippingmethodcodename","typeName":"Virtual"},{"logicalName":"address3_stateorprovince","displayName":"Address3: State/Province","typeName":"String"},{"logicalName":"address3_telephone1","displayName":"Address 3: Telephone1","typeName":"String"},{"logicalName":"address3_telephone2","displayName":"Address 3: Telephone2","typeName":"String"},{"logicalName":"address3_telephone3","displayName":"Address 3: Telephone3","typeName":"String"},{"logicalName":"address3_upszone","displayName":"Address 3: UPS Zone","typeName":"String"},{"logicalName":"address3_utcoffset","displayName":"Address 3: UTC Offset","typeName":"Integer"},{"logicalName":"adx_confirmremovepassword","displayName":"Confirm Remove Password","typeName":"Boolean"},{"logicalName":"adx_confirmremovepasswordname","displayName":"adx_confirmremovepasswordname","typeName":"Virtual"},{"logicalName":"adx_createdbyipaddress","displayName":"Created By IP Address","typeName":"String"},{"logicalName":"adx_createdbyusername","displayName":"Created By Username","typeName":"String"},{"logicalName":"adx_identity_accessfailedcount","displayName":"Access Failed Count","typeName":"Integer"},{"logicalName":"adx_identity_emailaddress1confirmed","displayName":"Email Confirmed","typeName":"Boolean"},{"logicalName":"adx_identity_emailaddress1confirmedname","displayName":"adx_identity_emailaddress1confirmedname","typeName":"Virtual"},{"logicalName":"adx_identity_lastsuccessfullogin","displayName":"Last Successful Login","typeName":"DateTime"},{"logicalName":"adx_identity_locallogindisabled","displayName":"Local Login Disabled","typeName":"Boolean"},{"logicalName":"adx_identity_locallogindisabledname","displayName":"adx_identity_locallogindisabledname","typeName":"Virtual"},{"logicalName":"adx_identity_lockoutenabled","displayName":"Lockout Enabled","typeName":"Boolean"},{"logicalName":"adx_identity_lockoutenabledname","displayName":"adx_identity_lockoutenabledname","typeName":"Virtual"},{"logicalName":"adx_identity_lockoutenddate","displayName":"Lockout End Date","typeName":"DateTime"},{"logicalName":"adx_identity_logonenabled","displayName":"Login Enabled","typeName":"Boolean"},{"logicalName":"adx_identity_logonenabledname","displayName":"adx_identity_logonenabledname","typeName":"Virtual"},{"logicalName":"adx_identity_mobilephoneconfirmed","displayName":"Mobile Phone Confirmed","typeName":"Boolean"},{"logicalName":"adx_identity_mobilephoneconfirmedname","displayName":"adx_identity_mobilephoneconfirmedname","typeName":"Virtual"},{"logicalName":"adx_identity_newpassword","displayName":"New Password Input","typeName":"String"},{"logicalName":"adx_identity_passwordhash","displayName":"Password Hash","typeName":"String"},{"logicalName":"adx_identity_securitystamp","displayName":"Security Stamp","typeName":"String"},{"logicalName":"adx_identity_twofactorenabled","displayName":"Two Factor Enabled","typeName":"Boolean"},{"logicalName":"adx_identity_twofactorenabledname","displayName":"adx_identity_twofactorenabledname","typeName":"Virtual"},{"logicalName":"adx_identity_username","displayName":"User Name","typeName":"String"},{"logicalName":"adx_modifiedbyipaddress","displayName":"Modified By IP Address","typeName":"String"},{"logicalName":"adx_modifiedbyusername","displayName":"Modified By Username","typeName":"String"},{"logicalName":"adx_organizationname","displayName":"Organization Name","typeName":"String"},{"logicalName":"adx_preferredlcid","displayName":"Preferred LCID (Deprecated)","typeName":"Integer"},{"logicalName":"adx_profilealert","displayName":"Profile Alert","typeName":"Boolean"},{"logicalName":"adx_profilealertdate","displayName":"Profile Alert Date","typeName":"DateTime"},{"logicalName":"adx_profilealertinstructions","displayName":"Profile Alert Instructions","typeName":"Memo"},{"logicalName":"adx_profilealertname","displayName":"adx_profilealertname","typeName":"Virtual"},{"logicalName":"adx_profileisanonymous","displayName":"Profile Is Anonymous","typeName":"Boolean"},{"logicalName":"adx_profileisanonymousname","displayName":"adx_profileisanonymousname","typeName":"Virtual"},{"logicalName":"adx_profilelastactivity","displayName":"Profile Last Activity","typeName":"DateTime"},{"logicalName":"adx_profilemodifiedon","displayName":"Profile Modified On","typeName":"DateTime"},{"logicalName":"adx_publicprofilecopy","displayName":"Public Profile Copy","typeName":"Memo"},{"logicalName":"adx_timezone","displayName":"Time Zone","typeName":"Integer"},{"logicalName":"aging30","displayName":"Aging 30","typeName":"Money"},{"logicalName":"aging30_base","displayName":"Aging 30 (Base)","typeName":"Money"},{"logicalName":"aging60","displayName":"Aging 60","typeName":"Money"},{"logicalName":"aging60_base","displayName":"Aging 60 (Base)","typeName":"Money"},{"logicalName":"aging90","displayName":"Aging 90","typeName":"Money"},{"logicalName":"aging90_base","displayName":"Aging 90 (Base)","typeName":"Money"},{"logicalName":"anniversary","displayName":"Anniversary","typeName":"DateTime"},{"logicalName":"annualincome","displayName":"Annual Income","typeName":"Money"},{"logicalName":"annualincome_base","displayName":"Annual Income (Base)","typeName":"Money"},{"logicalName":"assistantname","displayName":"Assistant","typeName":"String"},{"logicalName":"assistantphone","displayName":"Assistant Phone","typeName":"String"},{"logicalName":"birthdate","displayName":"Birthday","typeName":"DateTime"},{"logicalName":"business2","displayName":"Business Phone 2","typeName":"String"},{"logicalName":"businesscard","displayName":"Business Card","typeName":"Memo"},{"logicalName":"businesscardattributes","displayName":"BusinessCardAttributes","typeName":"String"},{"logicalName":"callback","displayName":"Callback Number","typeName":"String"},{"logicalName":"childrensnames","displayName":"Children's Names","typeName":"String"},{"logicalName":"company","displayName":"Company Phone","typeName":"String"},{"logicalName":"contactid","displayName":"Contact","typeName":"Uniqueidentifier"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyexternalparty","displayName":"Created By (External Party)","typeName":"Lookup"},{"logicalName":"createdbyexternalpartyname","displayName":"createdbyexternalpartyname","typeName":"String"},{"logicalName":"createdbyexternalpartyyominame","displayName":"createdbyexternalpartyyominame","typeName":"String"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"creditlimit","displayName":"Credit Limit","typeName":"Money"},{"logicalName":"creditlimit_base","displayName":"Credit Limit (Base)","typeName":"Money"},{"logicalName":"creditonhold","displayName":"Credit Hold","typeName":"Boolean"},{"logicalName":"creditonholdname","displayName":"creditonholdname","typeName":"Virtual"},{"logicalName":"customersizecode","displayName":"Customer Size","typeName":"Picklist"},{"logicalName":"customersizecodename","displayName":"customersizecodename","typeName":"Virtual"},{"logicalName":"customertypecode","displayName":"Relationship Type","typeName":"Picklist"},{"logicalName":"customertypecodename","displayName":"customertypecodename","typeName":"Virtual"},{"logicalName":"defaultpricelevelid","displayName":"Price List","typeName":"Lookup"},{"logicalName":"defaultpricelevelidname","displayName":"defaultpricelevelidname","typeName":"String"},{"logicalName":"department","displayName":"Department","typeName":"String"},{"logicalName":"description","displayName":"Description","typeName":"Memo"},{"logicalName":"donotbulkemail","displayName":"Do not allow Bulk Emails","typeName":"Boolean"},{"logicalName":"donotbulkemailname","displayName":"donotbulkemailname","typeName":"Virtual"},{"logicalName":"donotbulkpostalmail","displayName":"Do not allow Bulk Mails","typeName":"Boolean"},{"logicalName":"donotbulkpostalmailname","displayName":"donotbulkpostalmailname","typeName":"Virtual"},{"logicalName":"donotemail","displayName":"Do not allow Emails","typeName":"Boolean"},{"logicalName":"donotemailname","displayName":"donotemailname","typeName":"Virtual"},{"logicalName":"donotfax","displayName":"Do not allow Faxes","typeName":"Boolean"},{"logicalName":"donotfaxname","displayName":"donotfaxname","typeName":"Virtual"},{"logicalName":"donotphone","displayName":"Do not allow Phone Calls","typeName":"Boolean"},{"logicalName":"donotphonename","displayName":"donotphonename","typeName":"Virtual"},{"logicalName":"donotpostalmail","displayName":"Do not allow Mails","typeName":"Boolean"},{"logicalName":"donotpostalmailname","displayName":"donotpostalmailname","typeName":"Virtual"},{"logicalName":"donotsendmarketingmaterialname","displayName":"donotsendmarketingmaterialname","typeName":"Virtual"},{"logicalName":"donotsendmm","displayName":"Send Marketing Materials","typeName":"Boolean"},{"logicalName":"educationcode","displayName":"Education","typeName":"Picklist"},{"logicalName":"educationcodename","displayName":"educationcodename","typeName":"Virtual"},{"logicalName":"emailaddress1","displayName":"Email Address 1","typeName":"String"},{"logicalName":"emailaddress2","displayName":"Email Address 2","typeName":"String"},{"logicalName":"emailaddress3","displayName":"Email Address 3","typeName":"String"},{"logicalName":"employeeid","displayName":"Employee","typeName":"String"},{"logicalName":"entityimage","displayName":"Entity Image","typeName":"Image"},{"logicalName":"entityimageid","displayName":"Entity Image Id","typeName":"Uniqueidentifier"},{"logicalName":"entityimage_timestamp","displayName":"entityimage_timestamp","typeName":"BigInt"},{"logicalName":"entityimage_url","displayName":"entityimage_url","typeName":"String"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"externaluseridentifier","displayName":"External User Identifier","typeName":"String"},{"logicalName":"familystatuscode","displayName":"Marital Status","typeName":"Picklist"},{"logicalName":"familystatuscodename","displayName":"familystatuscodename","typeName":"Virtual"},{"logicalName":"fax","displayName":"Fax","typeName":"String"},{"logicalName":"firstname","displayName":"First Name","typeName":"String"},{"logicalName":"followemail","displayName":"Follow Email Activity","typeName":"Boolean"},{"logicalName":"followemailname","displayName":"followemailname","typeName":"Virtual"},{"logicalName":"ftpsiteurl","displayName":"FTP Site","typeName":"String"},{"logicalName":"fullname","displayName":"Full Name","typeName":"String"},{"logicalName":"gendercode","displayName":"Gender","typeName":"Picklist"},{"logicalName":"gendercodename","displayName":"gendercodename","typeName":"Virtual"},{"logicalName":"governmentid","displayName":"Government","typeName":"String"},{"logicalName":"haschildrencode","displayName":"Has Children","typeName":"Picklist"},{"logicalName":"haschildrencodename","displayName":"haschildrencodename","typeName":"Virtual"},{"logicalName":"home2","displayName":"Home Phone 2","typeName":"String"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"isautocreate","displayName":"Auto-created","typeName":"Boolean"},{"logicalName":"isbackofficecustomer","displayName":"Back Office Customer","typeName":"Boolean"},{"logicalName":"isbackofficecustomername","displayName":"isbackofficecustomername","typeName":"Virtual"},{"logicalName":"isprivate","displayName":"isprivate","typeName":"Boolean"},{"logicalName":"isprivatename","displayName":"isprivatename","typeName":"Virtual"},{"logicalName":"jobtitle","displayName":"Job Title","typeName":"String"},{"logicalName":"lastname","displayName":"Last Name","typeName":"String"},{"logicalName":"lastonholdtime","displayName":"Last On Hold Time","typeName":"DateTime"},{"logicalName":"lastusedincampaign","displayName":"Last Date Included in Campaign","typeName":"DateTime"},{"logicalName":"leadsourcecode","displayName":"Lead Source","typeName":"Picklist"},{"logicalName":"leadsourcecodename","displayName":"leadsourcecodename","typeName":"Virtual"},{"logicalName":"managername","displayName":"Manager","typeName":"String"},{"logicalName":"managerphone","displayName":"Manager Phone","typeName":"String"},{"logicalName":"marketingonly","displayName":"Marketing Only","typeName":"Boolean"},{"logicalName":"marketingonlyname","displayName":"marketingonlyname","typeName":"Virtual"},{"logicalName":"mastercontactidname","displayName":"mastercontactidname","typeName":"String"},{"logicalName":"mastercontactidyominame","displayName":"mastercontactidyominame","typeName":"String"},{"logicalName":"masterid","displayName":"Master ID","typeName":"Lookup"},{"logicalName":"merged","displayName":"Merged","typeName":"Boolean"},{"logicalName":"mergedname","displayName":"mergedname","typeName":"Virtual"},{"logicalName":"middlename","displayName":"Middle Name","typeName":"String"},{"logicalName":"mobilephone","displayName":"Mobile Phone","typeName":"String"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyexternalparty","displayName":"Modified By (External Party)","typeName":"Lookup"},{"logicalName":"modifiedbyexternalpartyname","displayName":"modifiedbyexternalpartyname","typeName":"String"},{"logicalName":"modifiedbyexternalpartyyominame","displayName":"modifiedbyexternalpartyyominame","typeName":"String"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"msa_managingpartnerid","displayName":"Managing Partner","typeName":"Lookup"},{"logicalName":"msa_managingpartneridname","displayName":"msa_managingpartneridname","typeName":"String"},{"logicalName":"msa_managingpartneridyominame","displayName":"msa_managingpartneridyominame","typeName":"String"},{"logicalName":"msdyn_contactkpiid","displayName":"KPI","typeName":"Lookup"},{"logicalName":"msdyn_contactkpiidname","displayName":"msdyn_contactkpiidname","typeName":"String"},{"logicalName":"msdyn_decisioninfluencetag","displayName":"Decision influence labels","typeName":"Picklist"},{"logicalName":"msdyn_decisioninfluencetagname","displayName":"msdyn_decisioninfluencetagname","typeName":"Virtual"},{"logicalName":"msdyn_disablewebtracking","displayName":"Disable Web Tracking","typeName":"Boolean"},{"logicalName":"msdyn_disablewebtrackingname","displayName":"msdyn_disablewebtrackingname","typeName":"Virtual"},{"logicalName":"msdyn_gdproptout","displayName":"GDPR Optout","typeName":"Boolean"},{"logicalName":"msdyn_gdproptoutname","displayName":"msdyn_gdproptoutname","typeName":"Virtual"},{"logicalName":"msdyn_isassistantinorgchart","displayName":"Is Assistant","typeName":"Boolean"},{"logicalName":"msdyn_isassistantinorgchartname","displayName":"msdyn_isassistantinorgchartname","typeName":"Virtual"},{"logicalName":"msdyn_isminor","displayName":"Is Minor","typeName":"Boolean"},{"logicalName":"msdyn_isminorname","displayName":"msdyn_isminorname","typeName":"Virtual"},{"logicalName":"msdyn_isminorwithparentalconsent","displayName":"Is Minor with Parental Consent","typeName":"Boolean"},{"logicalName":"msdyn_isminorwithparentalconsentname","displayName":"msdyn_isminorwithparentalconsentname","typeName":"Virtual"},{"logicalName":"msdyn_orgchangestatus","displayName":"Not at Company Flag","typeName":"Picklist"},{"logicalName":"msdyn_orgchangestatusname","displayName":"msdyn_orgchangestatusname","typeName":"Virtual"},{"logicalName":"msdyn_portaltermsagreementdate","displayName":"Portal Terms Agreement Date","typeName":"DateTime"},{"logicalName":"msdyn_primarytimezone","displayName":"Primary Time Zone","typeName":"Integer"},{"logicalName":"msdyn_segmentid","displayName":"Segment Id","typeName":"Lookup"},{"logicalName":"msdyn_segmentidname","displayName":"msdyn_segmentidname","typeName":"String"},{"logicalName":"mspp_userpreferredlcid","displayName":"Preferred Language","typeName":"Picklist"},{"logicalName":"mspp_userpreferredlcidname","displayName":"mspp_userpreferredlcidname","typeName":"Virtual"},{"logicalName":"nickname","displayName":"Nickname","typeName":"String"},{"logicalName":"numberofchildren","displayName":"No. of Children","typeName":"Integer"},{"logicalName":"onholdtime","displayName":"On Hold Time (Minutes)","typeName":"Integer"},{"logicalName":"originatingleadid","displayName":"Originating Lead","typeName":"Lookup"},{"logicalName":"originatingleadidname","displayName":"originatingleadidname","typeName":"String"},{"logicalName":"originatingleadidyominame","displayName":"originatingleadidyominame","typeName":"String"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"pager","displayName":"Pager","typeName":"String"},{"logicalName":"parentcontactid","displayName":"Parent Contact","typeName":"Lookup"},{"logicalName":"parentcontactidname","displayName":"parentcontactidname","typeName":"String"},{"logicalName":"parentcontactidyominame","displayName":"parentcontactidyominame","typeName":"String"},{"logicalName":"parentcustomerid","displayName":"Company Name","typeName":"Customer"},{"logicalName":"parentcustomeridname","displayName":"parentcustomeridname","typeName":"String"},{"logicalName":"parentcustomeridtype","displayName":"Parent Customer Type","typeName":"EntityName"},{"logicalName":"parentcustomeridyominame","displayName":"parentcustomeridyominame","typeName":"String"},{"logicalName":"parent_contactid","displayName":"parent_contactid","typeName":"Lookup"},{"logicalName":"parent_contactidname","displayName":"parent_contactidname","typeName":"String"},{"logicalName":"parent_contactidyominame","displayName":"parent_contactidyominame","typeName":"String"},{"logicalName":"participatesinworkflow","displayName":"Participates in Workflow","typeName":"Boolean"},{"logicalName":"participatesinworkflowname","displayName":"participatesinworkflowname","typeName":"Virtual"},{"logicalName":"paymenttermscode","displayName":"Payment Terms","typeName":"Picklist"},{"logicalName":"paymenttermscodename","displayName":"paymenttermscodename","typeName":"Virtual"},{"logicalName":"preferredappointmentdaycode","displayName":"Preferred Day","typeName":"Picklist"},{"logicalName":"preferredappointmentdaycodename","displayName":"preferredappointmentdaycodename","typeName":"Virtual"},{"logicalName":"preferredappointmenttimecode","displayName":"Preferred Time","typeName":"Picklist"},{"logicalName":"preferredappointmenttimecodename","displayName":"preferredappointmenttimecodename","typeName":"Virtual"},{"logicalName":"preferredcontactmethodcode","displayName":"Preferred Method of Contact","typeName":"Picklist"},{"logicalName":"preferredcontactmethodcodename","displayName":"preferredcontactmethodcodename","typeName":"Virtual"},{"logicalName":"preferredequipmentid","displayName":"Preferred Facility/Equipment","typeName":"Lookup"},{"logicalName":"preferredequipmentidname","displayName":"preferredequipmentidname","typeName":"String"},{"logicalName":"preferredserviceid","displayName":"Preferred Service","typeName":"Lookup"},{"logicalName":"preferredserviceidname","displayName":"preferredserviceidname","typeName":"String"},{"logicalName":"preferredsystemuserid","displayName":"Preferred User","typeName":"Lookup"},{"logicalName":"preferredsystemuseridname","displayName":"preferredsystemuseridname","typeName":"String"},{"logicalName":"preferredsystemuseridyominame","displayName":"preferredsystemuseridyominame","typeName":"String"},{"logicalName":"processid","displayName":"Process","typeName":"Uniqueidentifier"},{"logicalName":"salutation","displayName":"Salutation","typeName":"String"},{"logicalName":"shippingmethodcode","displayName":"Shipping Method","typeName":"Picklist"},{"logicalName":"shippingmethodcodename","displayName":"shippingmethodcodename","typeName":"Virtual"},{"logicalName":"slaid","displayName":"SLA","typeName":"Lookup"},{"logicalName":"slainvokedid","displayName":"Last SLA applied","typeName":"Lookup"},{"logicalName":"slainvokedidname","displayName":"slainvokedidname","typeName":"String"},{"logicalName":"slaname","displayName":"slaname","typeName":"String"},{"logicalName":"spousesname","displayName":"Spouse/Partner Name","typeName":"String"},{"logicalName":"stageid","displayName":"(Deprecated) Process Stage","typeName":"Uniqueidentifier"},{"logicalName":"statecode","displayName":"Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"subscriptionid","displayName":"Subscription","typeName":"Uniqueidentifier"},{"logicalName":"suffix","displayName":"Suffix","typeName":"String"},{"logicalName":"teamsfollowed","displayName":"TeamsFollowed","typeName":"Integer"},{"logicalName":"telephone1","displayName":"Business Phone","typeName":"String"},{"logicalName":"telephone2","displayName":"Home Phone","typeName":"String"},{"logicalName":"telephone3","displayName":"Telephone 3","typeName":"String"},{"logicalName":"territorycode","displayName":"Territory","typeName":"Picklist"},{"logicalName":"territorycodename","displayName":"territorycodename","typeName":"Virtual"},{"logicalName":"timespentbymeonemailandmeetings","displayName":"Time Spent by me","typeName":"String"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"traversedpath","displayName":"(Deprecated) Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"},{"logicalName":"websiteurl","displayName":"Website","typeName":"String"},{"logicalName":"yomifirstname","displayName":"Yomi First Name","typeName":"String"},{"logicalName":"yomifullname","displayName":"Yomi Full Name","typeName":"String"},{"logicalName":"yomilastname","displayName":"Yomi Last Name","typeName":"String"},{"logicalName":"yomimiddlename","displayName":"Yomi Middle Name","typeName":"String"}]},{"id":"task","label":"Task","logicalName":"task","schemaName":"Task","fields":[{"logicalName":"activityadditionalparams","displayName":"Additional Parameters","typeName":"Memo"},{"logicalName":"activityid","displayName":"Task","typeName":"Uniqueidentifier"},{"logicalName":"activitytypecode","displayName":"Activity Type","typeName":"EntityName"},{"logicalName":"activitytypecodename","displayName":"activitytypecodename","typeName":"Virtual"},{"logicalName":"actualdurationminutes","displayName":"Duration","typeName":"Integer"},{"logicalName":"actualend","displayName":"Actual End","typeName":"DateTime"},{"logicalName":"actualstart","displayName":"Actual Start","typeName":"DateTime"},{"logicalName":"category","displayName":"Category","typeName":"String"},{"logicalName":"createdby","displayName":"Created By","typeName":"Lookup"},{"logicalName":"createdbyname","displayName":"createdbyname","typeName":"String"},{"logicalName":"createdbyyominame","displayName":"createdbyyominame","typeName":"String"},{"logicalName":"createdon","displayName":"Created On","typeName":"DateTime"},{"logicalName":"createdonbehalfby","displayName":"Created By (Delegate)","typeName":"Lookup"},{"logicalName":"createdonbehalfbyname","displayName":"createdonbehalfbyname","typeName":"String"},{"logicalName":"createdonbehalfbyyominame","displayName":"createdonbehalfbyyominame","typeName":"String"},{"logicalName":"crmtaskassigneduniqueid","displayName":"Assigned Task Unique Id","typeName":"Uniqueidentifier"},{"logicalName":"description","displayName":"Description","typeName":"Memo"},{"logicalName":"exchangerate","displayName":"Exchange Rate","typeName":"Decimal"},{"logicalName":"importsequencenumber","displayName":"Import Sequence Number","typeName":"Integer"},{"logicalName":"isbilled","displayName":"Is Billed","typeName":"Boolean"},{"logicalName":"isbilledname","displayName":"isbilledname","typeName":"Virtual"},{"logicalName":"isregularactivity","displayName":"Is Regular Activity","typeName":"Boolean"},{"logicalName":"isregularactivityname","displayName":"isregularactivityname","typeName":"Virtual"},{"logicalName":"isworkflowcreated","displayName":"Is Workflow Created","typeName":"Boolean"},{"logicalName":"isworkflowcreatedname","displayName":"isworkflowcreatedname","typeName":"Virtual"},{"logicalName":"lastonholdtime","displayName":"Last On Hold Time","typeName":"DateTime"},{"logicalName":"modifiedby","displayName":"Modified By","typeName":"Lookup"},{"logicalName":"modifiedbyname","displayName":"modifiedbyname","typeName":"String"},{"logicalName":"modifiedbyyominame","displayName":"modifiedbyyominame","typeName":"String"},{"logicalName":"modifiedon","displayName":"Modified On","typeName":"DateTime"},{"logicalName":"modifiedonbehalfby","displayName":"Modified By (Delegate)","typeName":"Lookup"},{"logicalName":"modifiedonbehalfbyname","displayName":"modifiedonbehalfbyname","typeName":"String"},{"logicalName":"modifiedonbehalfbyyominame","displayName":"modifiedonbehalfbyyominame","typeName":"String"},{"logicalName":"onholdtime","displayName":"On Hold Time (Minutes)","typeName":"Integer"},{"logicalName":"overriddencreatedon","displayName":"Record Created On","typeName":"DateTime"},{"logicalName":"ownerid","displayName":"Owner","typeName":"Owner"},{"logicalName":"owneridname","displayName":"owneridname","typeName":"String"},{"logicalName":"owneridtype","displayName":"owneridtype","typeName":"EntityName"},{"logicalName":"owneridyominame","displayName":"owneridyominame","typeName":"String"},{"logicalName":"owningbusinessunit","displayName":"Owning Business Unit","typeName":"Lookup"},{"logicalName":"owningbusinessunitname","displayName":"owningbusinessunitname","typeName":"String"},{"logicalName":"owningteam","displayName":"Owning Team","typeName":"Lookup"},{"logicalName":"owninguser","displayName":"Owning User","typeName":"Lookup"},{"logicalName":"percentcomplete","displayName":"Percent Complete","typeName":"Integer"},{"logicalName":"prioritycode","displayName":"Priority","typeName":"Picklist"},{"logicalName":"prioritycodename","displayName":"prioritycodename","typeName":"Virtual"},{"logicalName":"processid","displayName":"Process","typeName":"Uniqueidentifier"},{"logicalName":"regardingobjectid","displayName":"Regarding","typeName":"Lookup"},{"logicalName":"regardingobjectidname","displayName":"regardingobjectidname","typeName":"String"},{"logicalName":"regardingobjectidyominame","displayName":"regardingobjectidyominame","typeName":"String"},{"logicalName":"regardingobjecttypecode","displayName":"regardingobjecttypecode","typeName":"EntityName"},{"logicalName":"scheduleddurationminutes","displayName":"Scheduled Duration","typeName":"Integer"},{"logicalName":"scheduledend","displayName":"Due Date","typeName":"DateTime"},{"logicalName":"scheduledstart","displayName":"Start Date","typeName":"DateTime"},{"logicalName":"serviceid","displayName":"Service","typeName":"Lookup"},{"logicalName":"serviceidname","displayName":"serviceidname","typeName":"String"},{"logicalName":"slaid","displayName":"SLA","typeName":"Lookup"},{"logicalName":"slainvokedid","displayName":"Last SLA applied","typeName":"Lookup"},{"logicalName":"slainvokedidname","displayName":"slainvokedidname","typeName":"String"},{"logicalName":"slaname","displayName":"slaname","typeName":"String"},{"logicalName":"sortdate","displayName":"Sort Date","typeName":"DateTime"},{"logicalName":"stageid","displayName":"(Deprecated) Process Stage","typeName":"Uniqueidentifier"},{"logicalName":"statecode","displayName":"Activity Status","typeName":"State"},{"logicalName":"statecodename","displayName":"statecodename","typeName":"Virtual"},{"logicalName":"statuscode","displayName":"Status Reason","typeName":"Status"},{"logicalName":"statuscodename","displayName":"statuscodename","typeName":"Virtual"},{"logicalName":"subcategory","displayName":"Sub-Category","typeName":"String"},{"logicalName":"subject","displayName":"Subject","typeName":"String"},{"logicalName":"subscriptionid","displayName":"Subscription","typeName":"Uniqueidentifier"},{"logicalName":"timezoneruleversionnumber","displayName":"Time Zone Rule Version Number","typeName":"Integer"},{"logicalName":"transactioncurrencyid","displayName":"Currency","typeName":"Lookup"},{"logicalName":"transactioncurrencyidname","displayName":"transactioncurrencyidname","typeName":"String"},{"logicalName":"traversedpath","displayName":"(Deprecated) Traversed Path","typeName":"String"},{"logicalName":"utcconversiontimezonecode","displayName":"UTC Conversion Time Zone Code","typeName":"Integer"},{"logicalName":"versionnumber","displayName":"Version Number","typeName":"BigInt"}]}],"relationships":[{"type":"N:1","from":"account","to":"ate_prospect","fromCardinality":"N","toCardinality":"1","schemaName":"ate_account_Prospect_ate_prospect","attributeName":"ate_prospect"},{"type":"N:1","from":"account","to":"contact","fromCardinality":"N","toCardinality":"1","schemaName":"account_primary_contact","attributeName":"primarycontactid"},{"type":"N:1","from":"activitypointer","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"Account_ActivityPointers","attributeName":"regardingobjectid"},{"type":"N:1","from":"activitypointer","to":"ate_prospect","fromCardinality":"N","toCardinality":"1","schemaName":"ate_prospect_ActivityPointers","attributeName":"regardingobjectid"},{"type":"N:1","from":"activitypointer","to":"contact","fromCardinality":"N","toCardinality":"1","schemaName":"Contact_ActivityPointers","attributeName":"regardingobjectid"},{"type":"N:1","from":"annotation","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"Account_Annotation","attributeName":"objectid"},{"type":"N:1","from":"annotation","to":"ate_prospect","fromCardinality":"N","toCardinality":"1","schemaName":"ate_prospect_Annotations","attributeName":"objectid"},{"type":"N:1","from":"annotation","to":"ate_refund","fromCardinality":"N","toCardinality":"1","schemaName":"ate_refund_Annotations","attributeName":"objectid"},{"type":"N:1","from":"annotation","to":"contact","fromCardinality":"N","toCardinality":"1","schemaName":"Contact_Annotation","attributeName":"objectid"},{"type":"N:1","from":"annotation","to":"task","fromCardinality":"N","toCardinality":"1","schemaName":"Task_Annotation","attributeName":"objectid"},{"type":"N:1","from":"ate_accountactivationflow","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"bpf_account_ate_accountactivationflow","attributeName":"bpf_accountid"},{"type":"N:1","from":"ate_accountclosureflow","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"bpf_account_ate_accountclosureflow","attributeName":"bpf_accountid"},{"type":"N:1","from":"ate_billing","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"ate_ate_billing_Account_account","attributeName":"ate_account"},{"type":"N:1","from":"ate_hospitality","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"ate_hospitality_Account_account","attributeName":"ate_account"},{"type":"N:1","from":"ate_noteaudit","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"ate_noteaudit_Account_account","attributeName":"ate_account"},{"type":"N:1","from":"ate_prospect","to":"ate_prospectgroup","fromCardinality":"N","toCardinality":"1","schemaName":"ate_prospect_Group_ate_prospectgroup","attributeName":"ate_group"},{"type":"N:1","from":"ate_prospect","to":"contact","fromCardinality":"N","toCardinality":"1","schemaName":"ate_prospect_PrimaryContact_contact","attributeName":"ate_primarycontact"},{"type":"N:1","from":"ate_prospecttodos","to":"ate_prospect","fromCardinality":"N","toCardinality":"1","schemaName":"bpf_ate_prospect_ate_prospecttodos","attributeName":"bpf_ate_prospectid"},{"type":"N:1","from":"ate_refund","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"ate_ate_refund_Account_account","attributeName":"ate_account"},{"type":"N:1","from":"ate_relatedcontact","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"ate_relatedcontact_Account_account","attributeName":"ate_account"},{"type":"N:1","from":"ate_relatedcontact","to":"contact","fromCardinality":"N","toCardinality":"1","schemaName":"ate_relatedcontact_Contact_contact","attributeName":"ate_contact"},{"type":"N:1","from":"task","to":"account","fromCardinality":"N","toCardinality":"1","schemaName":"Account_Tasks","attributeName":"regardingobjectid"},{"type":"N:1","from":"task","to":"activitypointer","fromCardinality":"N","toCardinality":"1","schemaName":"activity_pointer_task","attributeName":"activityid"},{"type":"N:1","from":"task","to":"ate_prospect","fromCardinality":"N","toCardinality":"1","schemaName":"ate_prospect_Tasks","attributeName":"regardingobjectid"},{"type":"N:1","from":"task","to":"contact","fromCardinality":"N","toCardinality":"1","schemaName":"Contact_Tasks","attributeName":"regardingobjectid"}]};
+    const svg = document.getElementById('diagram');
+    const viewport = document.getElementById('viewport');
+    const edgesLayer = document.getElementById('edges');
+    const labelsLayer = document.getElementById('labels');
+    const nodesLayer = document.getElementById('nodes');
+    const stats = document.getElementById('stats');
+    const search = document.getElementById('search');
+    const fitButton = document.getElementById('fit');
+    const resetLayoutButton = document.getElementById('resetLayout');
+    const saveDiagramButton = document.getElementById('saveDiagram');
+    const entityList = document.getElementById('entityList');
+    const selectAllEntitiesButton = document.getElementById('selectAllEntities');
+    const clearAllEntitiesButton = document.getElementById('clearAllEntities');
+
+    const state = {
+      scale: 1,
+      tx: 0,
+      ty: 0,
+      draggingCanvas: false,
+      draggingNodeId: null,
+      dragOffsetX: 0,
+      dragOffsetY: 0,
+      pointerStartX: 0,
+      pointerStartY: 0,
+      selectedNodeId: null,
+      searchText: ''
+    };
+
+    const FIELD_LINE_HEIGHT = 18;
+    const FIELD_START_Y = 64;
+    const CARDINALITY_GROUP_GAP = 18;
+    const CARDINALITY_LINE_OFFSET = 7;
+    const CARDINALITY_MIN_EDGE_LENGTH = 90;
+
+    const nodes = data.entities
+      .slice()
+      .sort((a, b) => a.logicalName.localeCompare(b.logicalName))
+      .map(entity => ({
+        ...entity,
+        width: 280,
+        height: 72,
+        expanded: false,
+        searchExpanded: false,
+        included: true,
+        visible: true,
+        manuallyMoved: false,
+        x: 0,
+        y: 0
+      }));
+
+    const nodeMap = new Map(nodes.map(n => [n.id, n]));
+    const edges = data.relationships
+      .map(relationship => ({
+        ...relationship,
+        fromNode: nodeMap.get(relationship.from),
+        toNode: nodeMap.get(relationship.to)
+      }))
+      .filter(edge => edge.fromNode && edge.toNode);
+
+    stats.textContent = `Entities: ${nodes.length}  |  Relationships: ${edges.length}`;
+
+    const nodeElements = new Map();
+    const edgeElements = [];
+    const defsRoot = svg.querySelector('defs');
+
+    function createSvgElement(tag, attrs = {}) {
+      const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
+      return element;
+    }
+
+    function truncateText(text, maxChars) {
+      if (!text || text.length <= maxChars) {
+        return text;
+      }
+
+      return `${text.slice(0, Math.max(0, maxChars - 1))}…`;
+    }
+
+    function normalizeCardinality(value) {
+      const normalized = (value || '').trim().toUpperCase();
+      if (normalized === 'ONE') {
+        return '1';
+      }
+
+      if (normalized === 'MANY') {
+        return 'N';
+      }
+
+      return normalized;
+    }
+
+    function normalizeFieldTypeName(value) {
+      const normalized = (value || '').trim();
+      if (!normalized) {
+        return 'Unknown';
+      }
+
+      return normalized.replace(/type$/i, '');
+    }
+
+    function screenToWorld(clientX, clientY) {
+      const rect = svg.getBoundingClientRect();
+      const x = (clientX - rect.left - state.tx) / state.scale;
+      const y = (clientY - rect.top - state.ty) / state.scale;
+      return { x, y };
+    }
+
+    function getVisibleFields(node) {
+      if (state.searchText && node.searchExpanded) {
+        const matches = node.fields.filter(field => {
+          const key = `${field.displayName} ${field.logicalName} ${field.typeName}`.toLowerCase();
+          return key.includes(state.searchText);
+        });
+        return matches.length > 0 ? matches : node.fields;
+      }
+
+      if (!node.expanded) {
+        return [];
+      }
+
+      return node.fields;
+    }
+
+    function recalcNodeSizes() {
+      for (const node of nodes) {
+        const fields = getVisibleFields(node);
+        const fieldCount = fields.length;
+        if (fieldCount === 0) {
+          node.height = 72;
+          continue;
+        }
+
+        node.height = 74 + fieldCount * FIELD_LINE_HEIGHT;
+      }
+    }
+
+    function isPointInsideNode(x, y, node) {
+      return x >= node.x && x <= node.x + node.width && y >= node.y && y <= node.y + node.height;
+    }
+
+    function movePointOutOfNodes(x, y, nx, ny, ignoredNodeIds) {
+      let adjustedX = x;
+      let adjustedY = y;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const blocker = nodes.find(node =>
+          node.visible
+          && !ignoredNodeIds.has(node.id)
+          && isPointInsideNode(adjustedX, adjustedY, node));
+
+        if (!blocker) {
+          break;
+        }
+
+        adjustedX += nx * 10;
+        adjustedY += ny * 10;
+      }
+
+      return { x: adjustedX, y: adjustedY };
+    }
+
+    function computeNodeDegreeMap(visibleNodes) {
+      const degreeMap = new Map(visibleNodes.map(node => [node.id, 0]));
+      for (const edge of edges) {
+        if (!edge.fromNode.visible || !edge.toNode.visible) {
+          continue;
+        }
+
+        degreeMap.set(edge.fromNode.id, (degreeMap.get(edge.fromNode.id) ?? 0) + 1);
+        degreeMap.set(edge.toNode.id, (degreeMap.get(edge.toNode.id) ?? 0) + 1);
+      }
+
+      return degreeMap;
+    }
+
+    function computeAdjacency(visibleNodes) {
+      const adjacency = new Map(visibleNodes.map(node => [node.id, new Set()]));
+      for (const edge of edges) {
+        if (!edge.fromNode.visible || !edge.toNode.visible) {
+          continue;
+        }
+
+        adjacency.get(edge.fromNode.id).add(edge.toNode.id);
+        adjacency.get(edge.toNode.id).add(edge.fromNode.id);
+      }
+
+      return adjacency;
+    }
+
+    function layoutNodes(forceRelayout) {
+      recalcNodeSizes();
+      const visibleNodes = nodes.filter(node => node.visible);
+      if (visibleNodes.length === 0) {
+        return;
+      }
+
+      if (forceRelayout) {
+        for (const node of nodes) {
+          node.manuallyMoved = false;
+        }
+      }
+
+      const degreeMap = computeNodeDegreeMap(visibleNodes);
+      const adjacency = computeAdjacency(visibleNodes);
+      const centerNode = visibleNodes
+        .slice()
+        .sort((left, right) =>
+          (degreeMap.get(right.id) ?? 0) - (degreeMap.get(left.id) ?? 0)
+          || right.fields.length - left.fields.length
+          || left.logicalName.localeCompare(right.logicalName))[0];
+
+      const levels = new Map();
+      const queue = [centerNode.id];
+      levels.set(centerNode.id, 0);
+
+      while (queue.length > 0) {
+        const current = queue.shift();
+        const currentLevel = levels.get(current) ?? 0;
+        const neighbors = Array.from(adjacency.get(current) ?? []);
+        for (const neighbor of neighbors) {
+          if (levels.has(neighbor)) {
+            continue;
+          }
+
+          levels.set(neighbor, currentLevel + 1);
+          queue.push(neighbor);
+        }
+      }
+
+      let disconnectedSeed = (Math.max(...Array.from(levels.values())) || 0) + 1;
+      for (const node of visibleNodes) {
+        if (!levels.has(node.id)) {
+          levels.set(node.id, disconnectedSeed);
+          disconnectedSeed++;
+        }
+      }
+
+      const levelsGrouped = new Map();
+      for (const node of visibleNodes) {
+        const level = levels.get(node.id) ?? 0;
+        if (!levelsGrouped.has(level)) {
+          levelsGrouped.set(level, []);
+        }
+        levelsGrouped.get(level).push(node);
+      }
+
+      const baseRadius = 280;
+      const ringGap = 260;
+      const orderedLevels = Array.from(levelsGrouped.keys()).sort((left, right) => left - right);
+      for (const level of orderedLevels) {
+        const ringNodes = levelsGrouped.get(level)
+          .slice()
+          .sort((left, right) =>
+            (degreeMap.get(right.id) ?? 0) - (degreeMap.get(left.id) ?? 0)
+            || left.logicalName.localeCompare(right.logicalName));
+
+        if (level === 0) {
+          const onlyNode = ringNodes[0];
+          if (!onlyNode.manuallyMoved || forceRelayout) {
+            onlyNode.x = -onlyNode.width / 2;
+            onlyNode.y = -onlyNode.height / 2;
+          }
+          continue;
+        }
+
+        const radius = baseRadius + (level - 1) * ringGap;
+        const count = ringNodes.length;
+        const angleStep = (Math.PI * 2) / Math.max(count, 1);
+        const startAngle = -Math.PI / 2;
+
+        for (let index = 0; index < count; index++) {
+          const node = ringNodes[index];
+          if (node.manuallyMoved && !forceRelayout) {
+            continue;
+          }
+
+          const angle = startAngle + angleStep * index;
+          const x = Math.cos(angle) * radius;
+          const y = Math.sin(angle) * radius;
+          node.x = x - node.width / 2;
+          node.y = y - node.height / 2;
+        }
+      }
+    }
+
+    function draw() {
+      for (const edge of edgeElements) {
+        const from = edge.data.fromNode;
+        const to = edge.data.toNode;
+
+        const fromX = from.x + from.width / 2;
+        const fromY = from.y + from.height / 2;
+        const toX = to.x + to.width / 2;
+        const toY = to.y + to.height / 2;
+
+        edge.line.setAttribute('x1', fromX.toFixed(1));
+        edge.line.setAttribute('y1', fromY.toFixed(1));
+        edge.line.setAttribute('x2', toX.toFixed(1));
+        edge.line.setAttribute('y2', toY.toFixed(1));
+
+        const midX = (fromX + toX) / 2;
+        const midY = (fromY + toY) / 2;
+        const dx = toX - fromX;
+        const dy = toY - fromY;
+        const distance = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
+        const nx = (-dy / distance) * edge.labelSide;
+        const ny = (dx / distance) * edge.labelSide;
+
+        const ignoredNodes = new Set();
+
+        const ux = dx / distance;
+        const uy = dy / distance;
+        const canRenderCardinality = distance >= edge.minCardinalityDistance;
+        const halfGap = edge.cardinalityGroupGap / 2;
+
+        const fromCardPoint = movePointOutOfNodes(
+          midX - ux * halfGap + nx * edge.cardinalityLineOffset,
+          midY - uy * halfGap + ny * edge.cardinalityLineOffset,
+          nx,
+          ny,
+          ignoredNodes);
+        const toCardPoint = movePointOutOfNodes(
+          midX + ux * halfGap + nx * edge.cardinalityLineOffset,
+          midY + uy * halfGap + ny * edge.cardinalityLineOffset,
+          nx,
+          ny,
+          ignoredNodes);
+        const separatorPoint = movePointOutOfNodes(
+          midX + nx * edge.cardinalityLineOffset,
+          midY + ny * edge.cardinalityLineOffset,
+          nx,
+          ny,
+          ignoredNodes);
+        let angle = Math.atan2(dy, dx) * 180 / Math.PI;
+        if (angle > 90 || angle < -90) {
+          angle += 180;
+        }
+
+        if (canRenderCardinality) {
+          edge.cardFrom.setAttribute('x', fromCardPoint.x.toFixed(1));
+          edge.cardFrom.setAttribute('y', (fromCardPoint.y - 3).toFixed(1));
+          edge.cardFrom.setAttribute('transform', `rotate(${angle.toFixed(2)} ${fromCardPoint.x.toFixed(1)} ${(fromCardPoint.y - 3).toFixed(1)})`);
+
+          edge.cardTo.setAttribute('x', toCardPoint.x.toFixed(1));
+          edge.cardTo.setAttribute('y', (toCardPoint.y - 3).toFixed(1));
+          edge.cardTo.setAttribute('transform', `rotate(${angle.toFixed(2)} ${toCardPoint.x.toFixed(1)} ${(toCardPoint.y - 3).toFixed(1)})`);
+
+          edge.cardSeparator.setAttribute('x', separatorPoint.x.toFixed(1));
+          edge.cardSeparator.setAttribute('y', (separatorPoint.y - 3).toFixed(1));
+          edge.cardSeparator.setAttribute('transform', `rotate(${angle.toFixed(2)} ${separatorPoint.x.toFixed(1)} ${(separatorPoint.y - 3).toFixed(1)})`);
+        }
+
+        if (edge.label) {
+          const labelOffset = edge.labelOffset;
+          const labelPoint = movePointOutOfNodes(midX + nx * labelOffset, midY + ny * labelOffset, nx, ny, ignoredNodes);
+          edge.label.setAttribute('x', labelPoint.x.toFixed(1));
+          edge.label.setAttribute('y', labelPoint.y.toFixed(1));
+          edge.label.setAttribute('transform', `rotate(${angle.toFixed(2)} ${labelPoint.x.toFixed(1)} ${labelPoint.y.toFixed(1)})`);
+        }
+
+        const visible = from.visible && to.visible;
+        edge.line.style.display = visible ? 'block' : 'none';
+        if (edge.label) {
+          edge.label.style.display = visible ? 'block' : 'none';
+        }
+        const showCardinality = visible && canRenderCardinality;
+        edge.cardFrom.style.display = showCardinality ? 'block' : 'none';
+        edge.cardTo.style.display = showCardinality ? 'block' : 'none';
+        edge.cardSeparator.style.display = showCardinality ? 'block' : 'none';
+      }
+
+      for (const node of nodes) {
+        const handles = nodeElements.get(node.id);
+        if (!handles) continue;
+
+        handles.group.setAttribute('transform', `translate(${node.x.toFixed(1)}, ${node.y.toFixed(1)})`);
+        handles.group.style.display = node.visible ? 'block' : 'none';
+        handles.group.classList.toggle('selected', state.selectedNodeId === node.id);
+        handles.outerRect.setAttribute('width', String(node.width));
+        handles.outerRect.setAttribute('height', String(node.height));
+        handles.headerRect.setAttribute('width', String(node.width));
+        handles.clipRect.setAttribute('width', String(Math.max(0, node.width - 12)));
+        handles.clipRect.setAttribute('height', String(Math.max(0, node.height - 46)));
+
+        const fields = getVisibleFields(node);
+        while (handles.fieldNodes.length < fields.length) {
+          const fieldText = createSvgElement('text', { class: 'field' });
+          handles.fieldsGroup.appendChild(fieldText);
+          handles.fieldNodes.push(fieldText);
+        }
+
+        handles.toggle.textContent = (node.expanded || node.searchExpanded) ? '−' : '+';
+        handles.subTitle.textContent = `${node.logicalName} (${node.fields.length} fields)`;
+        const maxFieldChars = Math.max(16, Math.floor((node.width - 24) / 6.2));
+
+        for (let i = 0; i < handles.fieldNodes.length; i++) {
+          const element = handles.fieldNodes[i];
+          if (i >= fields.length) {
+            element.style.display = 'none';
+            continue;
+          }
+
+          const field = fields[i];
+          element.style.display = 'block';
+          element.setAttribute('x', '10');
+          element.setAttribute('y', String(FIELD_START_Y + i * FIELD_LINE_HEIGHT));
+          const isMatch = state.searchText && (`${field.displayName} ${field.logicalName}`.toLowerCase().includes(state.searchText));
+          element.setAttribute('class', isMatch ? 'field match' : 'field');
+
+          const fieldType = normalizeFieldTypeName(field.typeName);
+          const fullFieldText = `${field.displayName} (${field.logicalName}) : ${fieldType}`;
+          const tooltipText = `Display Name: ${field.displayName}\nLogical Name: ${field.logicalName}\nType: ${fieldType}`;
+          const tooltip = createSvgElement('title');
+          tooltip.textContent = tooltipText;
+          element.replaceChildren(tooltip, document.createTextNode(truncateText(fullFieldText, maxFieldChars)));
+        }
+      }
+
+      viewport.setAttribute('transform', `translate(${state.tx} ${state.ty}) scale(${state.scale})`);
+    }
+
+    function applyFilter(text) {
+      const filter = text.trim().toLowerCase();
+      state.searchText = filter;
+
+      for (const node of nodes) {
+        const entityKey = `${node.label} ${node.logicalName} ${node.schemaName}`.toLowerCase();
+        const entityMatch = !filter || entityKey.includes(filter);
+        const fieldMatches = node.fields.filter(field => {
+          const fieldKey = `${field.displayName} ${field.logicalName} ${field.typeName}`.toLowerCase();
+          return filter && fieldKey.includes(filter);
+        });
+
+        node.visible = node.included && (entityMatch || fieldMatches.length > 0);
+        node.searchExpanded = filter.length > 0 && fieldMatches.length > 0;
+      }
+
+      renderEntityList();
+      layoutNodes(true);
+      draw();
+    }
+
+    function renderEntityList() {
+      const filter = state.searchText;
+      const listItems = nodes
+        .slice()
+        .sort((left, right) => left.logicalName.localeCompare(right.logicalName))
+        .filter(node => {
+          if (!filter) {
+            return true;
+          }
+
+          const entityKey = `${node.label} ${node.logicalName} ${node.schemaName}`.toLowerCase();
+          const fieldMatch = node.fields.some(field => (`${field.displayName} ${field.logicalName} ${field.typeName}`).toLowerCase().includes(filter));
+          return entityKey.includes(filter) || fieldMatch;
+        });
+
+      entityList.innerHTML = '';
+      if (listItems.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'entity-empty';
+        empty.textContent = 'No entities match current filter.';
+        entityList.appendChild(empty);
+        return;
+      }
+
+      for (const node of listItems) {
+        const item = document.createElement('label');
+        item.className = 'entity-item';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = node.included;
+        checkbox.addEventListener('change', () => {
+          node.included = checkbox.checked;
+          applyFilter(search.value);
+        });
+
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = `${node.label} (${node.logicalName})`;
+
+        item.appendChild(checkbox);
+        item.appendChild(name);
+        entityList.appendChild(item);
+      }
+    }
+
+    function fitToScreen() {
+      const visibleNodes = nodes.filter(node => node.visible);
+      if (visibleNodes.length === 0) {
+        return;
+      }
+
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const node of visibleNodes) {
+        minX = Math.min(minX, node.x);
+        minY = Math.min(minY, node.y);
+        maxX = Math.max(maxX, node.x + node.width);
+        maxY = Math.max(maxY, node.y + node.height);
+      }
+
+      const rect = svg.getBoundingClientRect();
+      const width = Math.max(maxX - minX, 1);
+      const height = Math.max(maxY - minY, 1);
+      const scaleX = (rect.width * 0.9) / width;
+      const scaleY = (rect.height * 0.9) / height;
+      state.scale = Math.max(0.2, Math.min(2, Math.min(scaleX, scaleY)));
+
+      const contentCenterX = (minX + maxX) / 2;
+      const contentCenterY = (minY + maxY) / 2;
+      state.tx = rect.width / 2 - contentCenterX * state.scale;
+      state.ty = rect.height / 2 - contentCenterY * state.scale;
+      draw();
+    }
+
+    function getDiagramBounds() {
+      const visibleNodes = nodes.filter(node => node.visible);
+      if (visibleNodes.length === 0) {
+        return null;
+      }
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+
+      function includePoint(x, y) {
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+
+      for (const node of visibleNodes) {
+        includePoint(node.x, node.y);
+        includePoint(node.x + node.width, node.y + node.height);
+      }
+
+      for (let index = 0; index < edges.length; index++) {
+        const edge = edges[index];
+        if (!edge.fromNode.visible || !edge.toNode.visible) {
+          continue;
+        }
+
+        const fromX = edge.fromNode.x + edge.fromNode.width / 2;
+        const fromY = edge.fromNode.y + edge.fromNode.height / 2;
+        const toX = edge.toNode.x + edge.toNode.width / 2;
+        const toY = edge.toNode.y + edge.toNode.height / 2;
+        includePoint(fromX, fromY);
+        includePoint(toX, toY);
+
+        const midX = (fromX + toX) / 2;
+        const midY = (fromY + toY) / 2;
+        const dx = toX - fromX;
+        const dy = toY - fromY;
+        const distance = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
+        const labelSide = index % 2 === 0 ? 1 : -1;
+        const nx = (-dy / distance) * labelSide;
+        const ny = (dx / distance) * labelSide;
+        if (distance >= CARDINALITY_MIN_EDGE_LENGTH) {
+          const ux = dx / distance;
+          const uy = dy / distance;
+          const halfGap = CARDINALITY_GROUP_GAP / 2;
+          const fromCardX = midX - ux * halfGap + nx * CARDINALITY_LINE_OFFSET;
+          const fromCardY = midY - uy * halfGap + ny * CARDINALITY_LINE_OFFSET;
+          includePoint(fromCardX, fromCardY);
+
+          const toCardX = midX + ux * halfGap + nx * CARDINALITY_LINE_OFFSET;
+          const toCardY = midY + uy * halfGap + ny * CARDINALITY_LINE_OFFSET;
+          includePoint(toCardX, toCardY);
+
+          const separatorX = midX + nx * CARDINALITY_LINE_OFFSET;
+          const separatorY = midY + ny * CARDINALITY_LINE_OFFSET;
+          includePoint(separatorX, separatorY);
+        }
+
+        if (data.showRelationshipLabels) {
+          const labelOffset = 10 * labelSide;
+          includePoint(midX + nx * labelOffset, midY + ny * labelOffset);
+          includePoint(midX - nx * labelOffset, midY - ny * labelOffset);
+        }
+      }
+
+      return { minX, minY, maxX, maxY };
+    }
+
+    function saveDiagram() {
+      const bounds = getDiagramBounds();
+      if (!bounds) {
+        return;
+      }
+
+      const padding = 60;
+      const exportWidth = Math.max(1, Math.ceil((bounds.maxX - bounds.minX) + padding * 2));
+      const exportHeight = Math.max(1, Math.ceil((bounds.maxY - bounds.minY) + padding * 2));
+
+      const svgClone = svg.cloneNode(true);
+      svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svgClone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+      svgClone.setAttribute('width', String(exportWidth));
+      svgClone.setAttribute('height', String(exportHeight));
+      svgClone.setAttribute('viewBox', `0 0 ${exportWidth} ${exportHeight}`);
+
+      const cloneViewport = svgClone.querySelector('#viewport');
+      if (cloneViewport) {
+        const offsetX = padding - bounds.minX;
+        const offsetY = padding - bounds.minY;
+        cloneViewport.setAttribute('transform', `translate(${offsetX} ${offsetY}) scale(1)`);
+      }
+
+      const exportStyle = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      exportStyle.textContent = `
+        .node rect { fill: #ffffff; stroke: #2a5aa5; stroke-width: 1.3; rx: 7; ry: 7; }
+        .node .header { fill: #e9f1fe; stroke: #2a5aa5; stroke-width: 1.3; }
+        .node text { font-size: 12px; fill: #0d1b2a; font-family: Segoe UI, Arial, sans-serif; }
+        .node.selected rect { stroke: #ca6702; stroke-width: 2.4; }
+        .node .toggle { font-size: 13px; font-weight: bold; }
+        .node .field { font-size: 11px; fill: #334155; font-family: Segoe UI, Arial, sans-serif; }
+        .node .field.match { fill: #b45309; font-weight: 600; }
+        .edge { stroke: #5c677d; stroke-width: 1.4; fill: none; }
+        .edge.nn { stroke-dasharray: 6 4; }
+        .edge-label { font-size: 10px; fill: #3a3a3a; font-family: Segoe UI, Arial, sans-serif; }
+        .card-label { font-size: 11px; fill: #1f2937; font-weight: 600; font-family: Segoe UI, Arial, sans-serif; }
+      `;
+
+      const defs = svgClone.querySelector('defs');
+      if (defs) {
+        defs.appendChild(exportStyle);
+      } else {
+        svgClone.insertBefore(exportStyle, svgClone.firstChild);
+      }
+
+      const serialized = new XMLSerializer().serializeToString(svgClone);
+      const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      const image = new Image();
+
+      image.onload = () => {
+        const scaleFactor = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = exportWidth * scaleFactor;
+        canvas.height = exportHeight * scaleFactor;
+        const context = canvas.getContext('2d');
+        context.scale(scaleFactor, scaleFactor);
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, exportWidth, exportHeight);
+        context.drawImage(image, 0, 0, exportWidth, exportHeight);
+
+        const link = document.createElement('a');
+        const safeName = (data.solution || 'diagram').replace(/[^a-z0-9-_]+/gi, '_');
+        link.download = `${safeName}_er-diagram.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+
+        URL.revokeObjectURL(url);
+      };
+
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        alert('Unable to export diagram as PNG.');
+      };
+
+      image.src = url;
+    }
+
+    for (let index = 0; index < edges.length; index++) {
+      const edge = edges[index];
+      const line = createSvgElement('line', {
+        class: `edge ${edge.type === 'N:N' ? 'nn' : ''}`,
+        'marker-end': 'url(#arrow-head)'
+      });
+
+      const labelText = edge.type === 'N:N'
+        ? `${edge.schemaName} (${edge.type})`
+        : `${edge.schemaName} (${edge.type}${edge.attributeName ? `: ${edge.attributeName}` : ''})`;
+      const title = createSvgElement('title');
+      title.textContent = labelText;
+      line.appendChild(title);
+
+      let label = null;
+      if (data.showRelationshipLabels) {
+        label = createSvgElement('text', {
+          class: 'edge-label',
+          'text-anchor': 'middle'
+        });
+        label.textContent = labelText;
+        labelsLayer.appendChild(label);
+      }
+
+      const cardFrom = createSvgElement('text', {
+        class: 'card-label',
+        'text-anchor': 'middle'
+      });
+
+      const cardTo = createSvgElement('text', {
+        class: 'card-label',
+        'text-anchor': 'middle'
+      });
+
+      const cardSeparator = createSvgElement('text', {
+        class: 'card-label',
+        'text-anchor': 'middle'
+      });
+
+      cardFrom.textContent = normalizeCardinality(edge.fromCardinality) || '?';
+      cardSeparator.textContent = ':';
+      cardTo.textContent = normalizeCardinality(edge.toCardinality) || '?';
+
+      edgesLayer.appendChild(line);
+      labelsLayer.appendChild(cardFrom);
+      labelsLayer.appendChild(cardSeparator);
+      labelsLayer.appendChild(cardTo);
+      edgeElements.push({
+        line,
+        label,
+        cardFrom,
+        cardSeparator,
+        cardTo,
+        labelSide: index % 2 === 0 ? 1 : -1,
+        cardinalityOffset: CARDINALITY_LINE_OFFSET,
+        cardinalityLineOffset: CARDINALITY_LINE_OFFSET,
+        cardinalityGroupGap: CARDINALITY_GROUP_GAP,
+        minCardinalityDistance: CARDINALITY_MIN_EDGE_LENGTH,
+        labelOffset: index % 2 === 0 ? 10 : -10,
+        data: edge
+      });
+    }
+
+    for (const node of nodes) {
+      const group = createSvgElement('g', { class: 'node' });
+      const clipPathId = `fields-clip-${node.id.replace(/[^a-z0-9_-]/gi, '_')}`;
+      const clipPath = createSvgElement('clipPath', { id: clipPathId });
+      const clipRect = createSvgElement('rect', { x: '6', y: '42', width: String(node.width - 12), height: String(Math.max(0, node.height - 46)) });
+      clipPath.appendChild(clipRect);
+      defsRoot.appendChild(clipPath);
+
+      const outerRect = createSvgElement('rect', {
+        width: String(node.width),
+        height: String(node.height)
+      });
+
+      const headerRect = createSvgElement('rect', {
+        class: 'header',
+        x: '0',
+        y: '0',
+        width: String(node.width),
+        height: '38'
+      });
+
+      const line1 = createSvgElement('text', { x: '10', y: '16' });
+      line1.textContent = node.label;
+      const line2 = createSvgElement('text', { x: '10', y: '31' });
+      line2.textContent = `${node.logicalName} (${node.fields.length} fields)`;
+
+      const toggle = createSvgElement('text', { x: String(node.width - 16), y: '20', class: 'toggle' });
+      toggle.textContent = '+';
+
+      const fieldsGroup = createSvgElement('g', { class: 'fields', 'clip-path': `url(#${clipPathId})` });
+
+      group.appendChild(outerRect);
+      group.appendChild(headerRect);
+      group.appendChild(line1);
+      group.appendChild(line2);
+      group.appendChild(toggle);
+      group.appendChild(fieldsGroup);
+      nodesLayer.appendChild(group);
+
+      function startNodeDrag(event) {
+        event.stopPropagation();
+        state.selectedNodeId = node.id;
+        state.draggingCanvas = false;
+        state.draggingNodeId = node.id;
+        const world = screenToWorld(event.clientX, event.clientY);
+        state.dragOffsetX = world.x - node.x;
+        state.dragOffsetY = world.y - node.y;
+        svg.setPointerCapture(event.pointerId);
+        draw();
+      }
+
+      toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        node.expanded = !node.expanded;
+        layoutNodes(false);
+        draw();
+      });
+
+      toggle.addEventListener('pointerdown', event => {
+        event.stopPropagation();
+      });
+
+      headerRect.addEventListener('pointerdown', startNodeDrag);
+      line1.addEventListener('pointerdown', startNodeDrag);
+      line2.addEventListener('pointerdown', startNodeDrag);
+
+      group.addEventListener('click', event => {
+        event.stopPropagation();
+        state.selectedNodeId = node.id;
+        draw();
+      });
+
+      group.addEventListener('pointerdown', event => {
+        event.stopPropagation();
+      });
+
+      nodeElements.set(node.id, {
+        group,
+        outerRect,
+        headerRect,
+        clipRect,
+        subTitle: line2,
+        toggle,
+        fieldsGroup,
+        fieldNodes: []
+      });
+    }
+
+    svg.addEventListener('pointerdown', event => {
+      state.selectedNodeId = null;
+      state.draggingCanvas = true;
+      state.draggingNodeId = null;
+      state.pointerStartX = event.clientX;
+      state.pointerStartY = event.clientY;
+      svg.setPointerCapture(event.pointerId);
+      draw();
+    });
+
+    svg.addEventListener('pointermove', event => {
+      if (state.draggingNodeId) {
+        const node = nodeMap.get(state.draggingNodeId);
+        if (node) {
+          const world = screenToWorld(event.clientX, event.clientY);
+          node.x = world.x - state.dragOffsetX;
+          node.y = world.y - state.dragOffsetY;
+          node.manuallyMoved = true;
+          draw();
+        }
+        return;
+      }
+
+      if (state.draggingCanvas) {
+        state.tx += event.clientX - state.pointerStartX;
+        state.ty += event.clientY - state.pointerStartY;
+        state.pointerStartX = event.clientX;
+        state.pointerStartY = event.clientY;
+        draw();
+      }
+    });
+
+    svg.addEventListener('pointerup', () => {
+      state.draggingCanvas = false;
+      state.draggingNodeId = null;
+    });
+
+    svg.addEventListener('wheel', event => {
+      event.preventDefault();
+      const zoomFactor = event.deltaY < 0 ? 1.08 : 0.92;
+      const rect = svg.getBoundingClientRect();
+      const cx = event.clientX - rect.left;
+      const cy = event.clientY - rect.top;
+      const worldX = (cx - state.tx) / state.scale;
+      const worldY = (cy - state.ty) / state.scale;
+
+      const nextScale = Math.max(0.15, Math.min(3, state.scale * zoomFactor));
+      state.tx = cx - worldX * nextScale;
+      state.ty = cy - worldY * nextScale;
+      state.scale = nextScale;
+      draw();
+    }, { passive: false });
+
+    search.addEventListener('input', () => applyFilter(search.value));
+    fitButton.addEventListener('click', fitToScreen);
+    resetLayoutButton.addEventListener('click', () => {
+      layoutNodes(true);
+      fitToScreen();
+    });
+    saveDiagramButton.addEventListener('click', saveDiagram);
+    selectAllEntitiesButton.addEventListener('click', () => {
+      for (const node of nodes) {
+        node.included = true;
+      }
+      applyFilter(search.value);
+    });
+    clearAllEntitiesButton.addEventListener('click', () => {
+      for (const node of nodes) {
+        node.included = false;
+      }
+      applyFilter(search.value);
+    });
+
+    layoutNodes(true);
+    renderEntityList();
+    fitToScreen();
+    draw();
+  </script>
+</body>
+</html>
