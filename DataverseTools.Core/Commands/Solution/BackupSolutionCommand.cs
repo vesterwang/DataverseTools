@@ -1,3 +1,4 @@
+using DataverseTools.Core.Abstractions;
 using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
 using Microsoft.Xrm.Sdk.Query;
@@ -86,12 +87,13 @@ public sealed class BackupSolutionCommand : IToolCommand
         ZipFile.ExtractToDirectory(zipPath, unpackFolder, overwriteFiles: true);
         NormalizeArtifactNames(unpackFolder);
         ApplyWebResourceExtensions(unpackFolder);
-        var environmentId = TryResolveEnvironmentId(activeEnvironment.Url, connection);
+        var activeEnvironmentUrl = activeEnvironment.GetUrl();
+        var environmentId = TryResolveEnvironmentId(activeEnvironmentUrl, connection);
         var componentEntries = SplitCustomizationsByType(unpackFolder, environmentId, solution.SolutionId);
         var componentCount = componentEntries.Count;
         var summary = new SolutionIndexSummary(
             activeEnvironment.Name,
-            activeEnvironment.Url ?? string.Empty,
+            activeEnvironmentUrl ?? string.Empty,
             solution.UniqueName,
             solution.FriendlyName,
             solution.Version,

@@ -1,4 +1,3 @@
-using System.Text;
 using DataverseTools.Core.Abstractions;
 using Microsoft.PowerPlatform.Dataverse.Client;
 
@@ -30,50 +29,12 @@ public sealed class DataverseConnectionFactory : IConnectionFactory
 
     private static string BuildConnectionString(EnvironmentDefinition environment)
     {
-        if (!string.IsNullOrWhiteSpace(environment.ConnectionString))
+        if (string.IsNullOrWhiteSpace(environment.ConnectionString))
         {
-            return NormalizeConnectionString(environment.ConnectionString);
+            throw new InvalidOperationException("No connection string configured for the active environment.");
         }
 
-        var builder = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(environment.AuthType))
-        {
-            builder.Append($"AuthType={environment.AuthType};");
-        }
-
-        builder.Append($"Url={environment.Url};");
-
-        if (!string.IsNullOrWhiteSpace(environment.ClientId))
-        {
-            builder.Append($"ClientId={environment.ClientId};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.ClientSecret))
-        {
-            builder.Append($"ClientSecret={environment.ClientSecret};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.TenantId))
-        {
-            builder.Append($"TenantId={environment.TenantId};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.Username))
-        {
-            builder.Append($"Username={environment.Username};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.Password))
-        {
-            builder.Append($"Password={environment.Password};");
-        }
-
-        if (!string.IsNullOrWhiteSpace(environment.CertificateThumbprint))
-        {
-            builder.Append($"Thumbprint={environment.CertificateThumbprint};");
-        }
-
-        return NormalizeConnectionString(builder.ToString());
+        return NormalizeConnectionString(environment.ConnectionString);
     }
 
     private static string BuildDiagnostics(ServiceClient serviceClient, string connectionString)

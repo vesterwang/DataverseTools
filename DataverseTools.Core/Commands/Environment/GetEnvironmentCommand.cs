@@ -1,3 +1,4 @@
+using DataverseTools.Core.Abstractions;
 using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Environment;
@@ -21,7 +22,7 @@ public sealed class GetEnvironmentCommand : IToolCommand
             var marker = string.Equals(environment.Name, context.Session.ActiveEnvironmentName, StringComparison.OrdinalIgnoreCase)
                 ? "*"
                 : " ";
-            await context.Output.WriteLineAsync($"{marker} {environment.Name} - {environment.Url}");
+            await context.Output.WriteLineAsync($"{marker} {environment.Name} - {environment.GetDisplayUrl()}");
         }
 
         return 0;

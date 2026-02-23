@@ -7,10 +7,9 @@ public sealed class AddEnvironmentCommand : IToolCommand
 {
     public string Name => "Add-Environment";
     public string Description => "Adds or updates an environment in local configuration.";
-    public string Usage => "Usage: Add-Environment -Name <name> -Url <url> -ConnectionString <value>";
+    public string Usage => "Usage: Add-Environment -Name <name> -ConnectionString <value>";
 
     [CommandArgument("Name", Required = true)]
-    [CommandArgument("Url", Required = true)]
     [CommandArgument("ConnectionString", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
@@ -34,14 +33,12 @@ public sealed class AddEnvironmentCommand : IToolCommand
     }
 
     private static EnvironmentDefinition BuildEnvironment(IReadOnlyDictionary<string, string> arguments, string name)
-    {        
-        arguments.TryGetValue<string>(out var url, "Url");
+    {
         arguments.TryGetValue<string>(out var connectionString, "ConnectionString");
 
         return new EnvironmentDefinition
         {
             Name = name,
-            Url = url,
             ConnectionString = connectionString
         };
     }

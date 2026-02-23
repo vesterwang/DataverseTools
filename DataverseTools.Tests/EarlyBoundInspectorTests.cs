@@ -12,7 +12,6 @@ public class EarlyBoundInspectorTests
         var environment = new EnvironmentDefinition
         {
             Name = "dev",
-            Url = "https://org.crm.dynamics.com",
             EarlyBoundAssemblyPath = Path.Combine(Path.GetTempPath(), "missing-assembly.dll")
         };
 

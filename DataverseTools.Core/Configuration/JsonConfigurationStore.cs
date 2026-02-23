@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DataverseTools.Core.Configuration;
 
@@ -7,6 +8,7 @@ public sealed class JsonConfigurationStore(string configPath) : IConfigurationSt
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
         WriteIndented = true
     };
 
@@ -33,6 +35,15 @@ public sealed class JsonConfigurationStore(string configPath) : IConfigurationSt
         }
 
         await using var stream = File.Create(configPath);
-        await JsonSerializer.SerializeAsync(stream, configuration, SerializerOptions, cancellationToken);
+        var serializableConfiguration = new
+        {
+            Environments = configuration.Environments,
+            DisabledCommands = configuration.DisabledCommands.Count > 0 ? configuration.DisabledCommands : null,
+            ScheduledTasks = configuration.ScheduledTasks.Count > 0 ? configuration.ScheduledTasks : null,
+            configuration.EarlyBoundToolPath,
+            configuration.ActiveEnvironmentName
+        };
+
+        await JsonSerializer.SerializeAsync(stream, serializableConfiguration, SerializerOptions, cancellationToken);
     }
 }
