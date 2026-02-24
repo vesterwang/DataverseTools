@@ -20,7 +20,12 @@ public abstract class DataverseCsvExportCommandBase : IToolCommand
     [CommandArgument("Path", Required = true)]
     [CommandArgument("Delimiter", ValueType = typeof(char))]
     [CommandArgument("Append", ValueType = typeof(bool))]
-    public virtual async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    public virtual Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        return ExecuteExportAsync(context, arguments, cancellationToken);
+    }
+
+    protected virtual async Task<int> ExecuteExportAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
         if (!arguments.TryGetValue<string>(out var outputPath, "Path")
             || string.IsNullOrWhiteSpace(outputPath))

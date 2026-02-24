@@ -35,7 +35,10 @@ Usage:
 Import-AccountsFromCsv -Path .\data\accounts.csv
 Import-AccountsFromCsv -Path .\data\accounts.csv -Delimiter ;
 Import-AccountsFromCsv -Path .\data\accounts-no-header.csv -HasHeader false
+Import-AccountsFromCsv -Path .\data\accounts.csv -UseUpsert false
 ```
+
+`-UseUpsert` defaults to `true`. When set to `false`, rows always use create requests instead of upsert-by-`accountnumber`.
 
 `-HasHeader` defaults to `true`. When set to `false`, the command maps columns by index:
 
@@ -73,6 +76,7 @@ Usage:
 Import-AccountsFromExcel -Path .\data\accounts.xlsx
 Import-AccountsFromExcel -Path .\data\accounts.xlsx -SheetName Accounts -StartRowNumber 2
 Import-AccountsFromExcel -Path .\data\accounts.xlsx -SheetName Accounts -StartRowNumber 3 -HasHeader false
+Import-AccountsFromExcel -Path .\data\accounts.xlsx -UseUpsert false
 ```
 
 Arguments:
@@ -80,6 +84,7 @@ Arguments:
 - `-SheetName` (optional): worksheet name. If omitted, first worksheet is used.
 - `-StartRowNumber` (optional): 1-based row number where parsing starts. Default is `1`.
 - `-HasHeader` (optional): defaults to `true`.
+- `-UseUpsert` (optional): defaults to `true`. When `true`, rows with `accountnumber` use upsert by `accountnumber`; when `false`, rows always use create.
 
 Shared string cells are resolved through `SharedStringTablePart` automatically.
 
@@ -92,9 +97,11 @@ Usage:
 ```text
 Export-AccountsToCsv -Path .\data\active-accounts.csv
 Export-AccountsToCsv -Path .\data\active-accounts.csv -Delimiter ;
+Export-AccountsToCsv -Path .\data\active-accounts.csv -IncludeDescription true
 ```
 
 Arguments:
 
 - `-Path` (required): output CSV file path.
 - `-Delimiter` (optional): CSV delimiter character. Defaults to `,`.
+- `-IncludeDescription` (optional): defaults to `false`. When `true`, includes account `description` column in export output.

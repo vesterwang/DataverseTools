@@ -37,6 +37,20 @@ public class CommandCompletionTests
     }
 
     [Fact]
+    public void GetCommandMatches_PrefersPrefixMatchesOverFullTextMatches()
+    {
+        var commands = new IToolCommand[]
+        {
+            new TestCommand("Get-Help"),
+            new TestCommand("Forget-Command")
+        };
+
+        var matches = CommandCompletion.GetCommandMatches(commands, "Get");
+
+        Assert.Equal(new[] { "Get-Help" }, matches);
+    }
+
+    [Fact]
     public void GetCommandMatches_EmptyPrefix_ReturnsAllSorted()
     {
         var commands = new IToolCommand[]
@@ -69,6 +83,16 @@ public class CommandCompletionTests
         var matches = CommandCompletion.GetArgumentMatches(command, "ick");
 
         Assert.Equal(new[] { "Nickname" }, matches);
+    }
+
+    [Fact]
+    public void GetArgumentMatches_PrefersPrefixMatchesOverFullTextMatches()
+    {
+        var command = new CommandWithPrefixAndContainsArgumentNames();
+
+        var matches = CommandCompletion.GetArgumentMatches(command, "Name");
+
+        Assert.Equal(new[] { "Name" }, matches);
     }
 
     [Fact]
@@ -125,6 +149,20 @@ public class CommandCompletionTests
 
         [CommandArgument("Name", Aliases = new[] { "Nickname" })]
         [CommandArgument("Force", Aliases = new[] { "F" })]
+        public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(0);
+        }
+    }
+
+    private sealed class CommandWithPrefixAndContainsArgumentNames : IToolCommand
+    {
+        public string Name => "Test-Args-Prefix";
+        public string Description => "Test args.";
+        public string Usage => "Usage: Test-Args-Prefix -Name <value>";
+
+        [CommandArgument("Name")]
+        [CommandArgument("UserName")]
         public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
             return Task.FromResult(0);

@@ -8,10 +8,29 @@ public static class CommandCompletion
     {
         var normalizedPrefix = (prefix ?? string.Empty).Trim();
 
-        return commands
+        var commandNames = commands
             .Select(command => command.Name)
-            .Where(name => string.IsNullOrWhiteSpace(normalizedPrefix)
-                || name.Contains(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (string.IsNullOrWhiteSpace(normalizedPrefix))
+        {
+            return commandNames
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        var prefixMatches = commandNames
+            .Where(name => name.StartsWith(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (prefixMatches.Length > 0)
+        {
+            return prefixMatches;
+        }
+
+        return commandNames
+            .Where(name => name.Contains(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -38,13 +57,30 @@ public static class CommandCompletion
             .Where(definition => !definition.AllNames.Any(name => assigned.Contains(name)))
             .SelectMany(definition => definition.AllNames)
             .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Where(name => string.IsNullOrWhiteSpace(normalizedPrefix)
-                || name.Contains(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (string.IsNullOrWhiteSpace(normalizedPrefix))
+        {
+            return argumentNames
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        var prefixMatches = argumentNames
+            .Where(name => name.StartsWith(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        return argumentNames;
+        if (prefixMatches.Length > 0)
+        {
+            return prefixMatches;
+        }
+
+        return argumentNames
+            .Where(name => name.Contains(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private static IReadOnlyList<ArgumentDefinition> GetArgumentDefinitions(MethodInfo executeMethod)

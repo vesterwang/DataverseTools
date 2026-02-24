@@ -17,7 +17,12 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
     [CommandArgument("HasHeader", ValueType = typeof(bool))]
     [CommandArgument("BatchSize", ValueType = typeof(int), Min = 1, Max = 1000)]
     [CommandArgument("NoBatch", ValueType = typeof(bool))]
-    public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    public virtual Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        return ExecuteImportAsync(context, arguments, cancellationToken);
+    }
+
+    protected async Task<int> ExecuteImportAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
         arguments.TryGetValue<string>(out var csvPath, "Path");
 

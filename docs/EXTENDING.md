@@ -100,6 +100,8 @@ The base class handles:
 - Import loop + create calls
 - success/failure summary output
 
+To add plugin-specific arguments, override `ExecuteAsync(...)`, add extra `[CommandArgument(...)]` attributes, then call `ExecuteImportAsync(context, arguments, cancellationToken)` to reuse the base pipeline.
+
 Your command only needs to implement mapping logic in `MapRowToEntityAsync(...)` (and optional validation in `ValidateDocumentAsync(...)`).
 
 Inherited commands now receive `serviceClient` in base hooks, so they can query Dataverse during import (for example, check if an account already exists before create):
@@ -107,6 +109,22 @@ Inherited commands now receive `serviceClient` in base hooks, so they can query 
 - `ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)`
 - `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
 - `ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)`
+
+## CSV export command base
+
+For Dataverse-to-CSV export commands, inherit `DataverseTools.Core.Csv.DataverseCsvExportCommandBase`.
+
+The base class handles:
+
+- `-Path`, `-Delimiter`, `-Append` argument parsing
+- query failure handling and CSV write pipeline
+- success/failure summary output
+
+To add plugin-specific arguments, override `ExecuteAsync(...)`, add extra `[CommandArgument(...)]` attributes, then call `ExecuteExportAsync(context, arguments, cancellationToken)` to reuse the base pipeline.
+
+Implement query logic in:
+
+- `GetRowsAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)`
 
 ## Excel import command base
 
@@ -118,6 +136,8 @@ The base class handles:
 - OpenXML workbook/sheet reading
 - shared string resolution (`SharedStringTablePart`)
 - import loop + create calls
+
+To add plugin-specific arguments, override `ExecuteAsync(...)`, add extra `[CommandArgument(...)]` attributes, then call `ExecuteImportAsync(context, arguments, cancellationToken)` to reuse the base pipeline.
 
 Implement row mapping in:
 
