@@ -10,6 +10,11 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
     public string Description => "Generates or renews early-bound classes using CrmSvcUtil.exe.";
     public string Usage => "Usage: Generate-EarlyBoundClasses -Out <path> [-Namespace <namespace>] [-ServiceContextName <name>] [-EntityNamesFilter <comma-separated>] [-GenerateGlobalOptionSets] [-ToolPath <CrmSvcUtil.exe path>] [-Force]";
 
+    [CommandArgument("Out", Aliases = new[] { "OutputFile" })]
+    [CommandArgument("Namespace")]
+    [CommandArgument("ServiceContextName")]
+    [CommandArgument("EntityNamesFilter")]
+    [CommandArgument("ToolPath")]
     [CommandArgument("Force", ValueType = typeof(bool))]
     [CommandArgument("GenerateGlobalOptionSets", ValueType = typeof(bool))]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
