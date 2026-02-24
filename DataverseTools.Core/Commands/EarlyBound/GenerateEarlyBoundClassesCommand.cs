@@ -1,4 +1,5 @@
 using DataverseTools.Core.Abstractions;
+using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
 using System.Diagnostics;
 
@@ -237,7 +238,12 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
 
     private static string ResolveConnectionString(EnvironmentDefinition environment)
     {
-        return environment.ConnectionString ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(environment.ConnectionString))
+        {
+            return string.Empty;
+        }
+
+        return DataverseConnectionStringNormalizer.Normalize(environment.ConnectionString);
     }
 
     private static string Quote(string value)

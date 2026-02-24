@@ -484,6 +484,10 @@ Parameters:
 - `-GenerateGlobalOptionSets` (optional): include global option set classes.
 - `-Force` (optional): overwrite existing output file.
 
+Connection behavior:
+
+- For `AuthType=OAuth` interactive login (no `Password`, `ClientSecret`, or certificate thumbprint), DataverseTools normalizes the connection string for CrmSvcUtil by setting `LoginPrompt=Always` and ensuring `RedirectUri=http://localhost`.
+
 Example with explicit tool path:
 
 ```text
