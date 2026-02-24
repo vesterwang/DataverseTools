@@ -11,7 +11,7 @@ public static class CommandCompletion
         return commands
             .Select(command => command.Name)
             .Where(name => string.IsNullOrWhiteSpace(normalizedPrefix)
-                || name.StartsWith(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
+                || name.Contains(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -39,7 +39,7 @@ public static class CommandCompletion
             .SelectMany(definition => definition.AllNames)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Where(name => string.IsNullOrWhiteSpace(normalizedPrefix)
-                || name.StartsWith(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
+                || name.Contains(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();

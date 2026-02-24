@@ -1,4 +1,5 @@
 using DataverseTools.Core.Runtime;
+using DataverseTools.Core.Commands.EarlyBound;
 using DataverseTools.Tests.TestDoubles;
 
 namespace DataverseTools.Tests;
@@ -21,6 +22,36 @@ public class CommandCompletionTests
     }
 
     [Fact]
+    public void GetCommandMatches_UsesFullTextSearch()
+    {
+        var commands = new IToolCommand[]
+        {
+            new TestCommand("List-Command"),
+            new TestCommand("Get-Command"),
+            new TestCommand("Get-Help")
+        };
+
+        var matches = CommandCompletion.GetCommandMatches(commands, "Help");
+
+        Assert.Equal(new[] { "Get-Help" }, matches);
+    }
+
+    [Fact]
+    public void GetCommandMatches_EmptyPrefix_ReturnsAllSorted()
+    {
+        var commands = new IToolCommand[]
+        {
+            new TestCommand("List-Command"),
+            new TestCommand("Get-Command"),
+            new TestCommand("Get-Help")
+        };
+
+        var matches = CommandCompletion.GetCommandMatches(commands, string.Empty);
+
+        Assert.Equal(new[] { "Get-Command", "Get-Help", "List-Command" }, matches);
+    }
+
+    [Fact]
     public void GetArgumentMatches_ReturnsNamesAndAliases()
     {
         var command = new CommandWithArguments();
@@ -28,6 +59,16 @@ public class CommandCompletionTests
         var matches = CommandCompletion.GetArgumentMatches(command, "N");
 
         Assert.Equal(new[] { "Name", "Nickname" }, matches);
+    }
+
+    [Fact]
+    public void GetArgumentMatches_UsesFullTextSearch()
+    {
+        var command = new CommandWithArguments();
+
+        var matches = CommandCompletion.GetArgumentMatches(command, "ick");
+
+        Assert.Equal(new[] { "Nickname" }, matches);
     }
 
     [Fact]
@@ -45,6 +86,23 @@ public class CommandCompletionTests
         Assert.DoesNotContain("Nickname", matches);
         Assert.Contains("Force", matches);
         Assert.Contains("F", matches);
+    }
+
+    [Fact]
+    public void GetArgumentMatches_GenerateEarlyBoundClasses_IncludesAllDefinedArguments()
+    {
+        var command = new GenerateEarlyBoundClassesCommand();
+
+        var matches = CommandCompletion.GetArgumentMatches(command, string.Empty);
+
+        Assert.Contains("Out", matches);
+        Assert.Contains("OutputFile", matches);
+        Assert.Contains("Namespace", matches);
+        Assert.Contains("ServiceContextName", matches);
+        Assert.Contains("EntityNamesFilter", matches);
+        Assert.Contains("GenerateGlobalOptionSets", matches);
+        Assert.Contains("ToolPath", matches);
+        Assert.Contains("Force", matches);
     }
 
     private sealed class TestCommand(string name) : IToolCommand

@@ -6,5 +6,6 @@ plugins/
 *.pfx
 *.snk
 *.log
+*.history
 dataverse.tools.json
 generated/

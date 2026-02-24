@@ -93,14 +93,22 @@ public static class Program
 		Console.WriteLine();
 		Console.WriteLine($"Logging command output to: {logFilePath}");
 
+		var historyFilePath = Path.Combine(logsPath, ".history");
+		var commandHistory = LoadCommandHistory(historyFilePath, output);
+
 		while (!cancellationTokenSource.IsCancellationRequested)
 		{
 			var environmentLabel = session.ActiveEnvironmentName ?? "no-env";
 			var prompt = $"Dvt[{environmentLabel}]> ";
-			var commandLine = ReadCommandLine(prompt, runtime);
+			var commandLine = ReadCommandLine(prompt, runtime, commandHistory);
 			if (string.IsNullOrWhiteSpace(commandLine))
 			{
 				continue;
+			}
+
+			if (commandHistory.Add(commandLine))
+			{
+				AppendCommandHistory(historyFilePath, commandLine, output);
 			}
 
 			if (commandLine.Equals("exit", StringComparison.OrdinalIgnoreCase))
@@ -118,7 +126,7 @@ public static class Program
 
 	}
 
-	private static string ReadCommandLine(string prompt, CommandRuntime runtime)
+	private static string ReadCommandLine(string prompt, CommandRuntime runtime, CommandHistory commandHistory)
 	{
 		Console.Write(prompt);
 
@@ -140,6 +148,7 @@ public static class Program
 				if (input.Length > 0)
 				{
 					input.Remove(input.Length - 1, 1);
+					commandHistory.ResetNavigation();
 					completionState.Reset();
 					RewriteLine(prompt, input.ToString());
 				}
@@ -151,6 +160,33 @@ public static class Program
 			{
 				if (ApplyTabCompletion(prompt, input, runtime, completionState))
 				{
+					commandHistory.ResetNavigation();
+					RewriteLine(prompt, input.ToString());
+				}
+
+				continue;
+			}
+
+			if (key.Key == ConsoleKey.UpArrow)
+			{
+				if (commandHistory.TryGetPrevious(out var previousCommand))
+				{
+					input.Clear();
+					input.Append(previousCommand);
+					completionState.Reset();
+					RewriteLine(prompt, input.ToString());
+				}
+
+				continue;
+			}
+
+			if (key.Key == ConsoleKey.DownArrow)
+			{
+				if (commandHistory.TryGetNext(out var nextCommand))
+				{
+					input.Clear();
+					input.Append(nextCommand);
+					completionState.Reset();
 					RewriteLine(prompt, input.ToString());
 				}
 
@@ -160,6 +196,7 @@ public static class Program
 			if (!char.IsControl(key.KeyChar))
 			{
 				input.Append(key.KeyChar);
+				commandHistory.ResetNavigation();
 				completionState.Reset();
 				Console.Write(key.KeyChar);
 			}
@@ -174,7 +211,8 @@ public static class Program
 
 		if (tokens.Count == 0)
 		{
-			return false;
+			var matches = CommandCompletion.GetCommandMatches(runtime.RegisteredCommands, string.Empty);
+			return ApplyCompletion(matches, string.Empty, completionState, CompletionMode.Command, null, input);
 		}
 
 		if (tokens.Count == 1 && !endsWithSpace)
@@ -362,6 +400,52 @@ public static class Program
 	{
 		writer.WriteLine($"[{DateTimeOffset.Now:O}]> {text}");
 	}
+
+	private static CommandHistory LoadCommandHistory(string historyFilePath, TextWriter output)
+	{
+		var history = new CommandHistory();
+		try
+		{
+			if (!File.Exists(historyFilePath))
+			{
+				return history;
+			}
+
+			foreach (var command in File.ReadLines(historyFilePath))
+			{
+				history.Add(command);
+			}
+		}
+		catch (Exception exception)
+		{
+			output.WriteLine($"Warning: failed to load command history from '{historyFilePath}': {exception.Message}");
+		}
+
+		return history;
+	}
+
+	private static void AppendCommandHistory(string historyFilePath, string command, TextWriter output)
+	{
+		if (string.IsNullOrWhiteSpace(command))
+		{
+			return;
+		}
+
+		try
+		{
+			var directory = Path.GetDirectoryName(historyFilePath);
+			if (!string.IsNullOrWhiteSpace(directory))
+			{
+				Directory.CreateDirectory(directory);
+			}
+
+			File.AppendAllText(historyFilePath, command + Environment.NewLine);
+		}
+		catch (Exception exception)
+		{
+			output.WriteLine($"Warning: failed to persist command history to '{historyFilePath}': {exception.Message}");
+		}
+	}
 }
 
 internal enum CompletionMode
@@ -369,6 +453,83 @@ internal enum CompletionMode
 	None,
 	Command,
 	Argument
+}
+
+internal sealed class CommandHistory
+{
+	private readonly List<string> _commands = [];
+	private int _navigationIndex;
+
+	public bool Add(string command)
+	{
+		if (string.IsNullOrWhiteSpace(command))
+		{
+			return false;
+		}
+
+		if (_commands.Count == 0 || !_commands[^1].Equals(command, StringComparison.OrdinalIgnoreCase))
+		{
+			_commands.Add(command);
+			_navigationIndex = _commands.Count;
+			return true;
+		}
+
+		_navigationIndex = _commands.Count;
+		return false;
+	}
+
+	public bool TryGetPrevious(out string command)
+	{
+		command = string.Empty;
+		if (_commands.Count == 0)
+		{
+			return false;
+		}
+
+		if (_navigationIndex > _commands.Count)
+		{
+			_navigationIndex = _commands.Count;
+		}
+
+		if (_navigationIndex == 0)
+		{
+			command = _commands[0];
+			return true;
+		}
+
+		_navigationIndex--;
+		command = _commands[_navigationIndex];
+		return true;
+	}
+
+	public bool TryGetNext(out string command)
+	{
+		command = string.Empty;
+		if (_commands.Count == 0)
+		{
+			return false;
+		}
+
+		if (_navigationIndex >= _commands.Count)
+		{
+			return false;
+		}
+
+		_navigationIndex++;
+		if (_navigationIndex == _commands.Count)
+		{
+			command = string.Empty;
+			return true;
+		}
+
+		command = _commands[_navigationIndex];
+		return true;
+	}
+
+	public void ResetNavigation()
+	{
+		_navigationIndex = _commands.Count;
+	}
 }
 
 internal sealed class CompletionState
