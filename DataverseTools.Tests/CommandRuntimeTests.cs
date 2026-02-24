@@ -189,6 +189,30 @@ public class CommandRuntimeTests
         Assert.Contains("custom-validation-ran", output.ToString());
     }
 
+    [Fact]
+    public async Task ExecuteAsync_AttributeValidation_OverrideSupportsAdditionalArguments()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new OverrideValidationModule());
+
+        var missingExtraExitCode = await runtime.ExecuteAsync("Validate-Override -Base alpha", CancellationToken.None);
+        Assert.Equal(1, missingExtraExitCode);
+        Assert.Contains("Usage: Validate-Override -Base <text> -Extra <number>", output.ToString());
+
+        output.GetStringBuilder().Clear();
+
+        var invalidExtraExitCode = await runtime.ExecuteAsync("Validate-Override -Base alpha -Extra zero", CancellationToken.None);
+        Assert.Equal(1, invalidExtraExitCode);
+        Assert.Contains("Argument '-Extra' must be Int32", output.ToString());
+
+        output.GetStringBuilder().Clear();
+
+        var successExitCode = await runtime.ExecuteAsync("Validate-Override -Base alpha -Extra 2", CancellationToken.None);
+        Assert.Equal(0, successExitCode);
+        Assert.Contains("override-validation-ran", output.ToString());
+    }
+
     private static CommandRuntime CreateRuntime(
         ToolsConfiguration? configuration = null,
         EnvironmentSession? session = null,
@@ -217,6 +241,14 @@ public class CommandRuntimeTests
         }
     }
 
+    private sealed class OverrideValidationModule : IToolModule
+    {
+        public IEnumerable<IToolCommand> GetCommands()
+        {
+            yield return new DerivedValidationCommand();
+        }
+    }
+
     private sealed class AttributeValidationCommand : IToolCommand
     {
         public string Name => "Validate-Args";
@@ -233,6 +265,39 @@ public class CommandRuntimeTests
         {
             await context.Output.WriteLineAsync("custom-validation-ran");
             return 7;
+        }
+    }
+
+    private abstract class BaseValidationCommand : IToolCommand
+    {
+        public abstract string Name { get; }
+        public abstract string Description { get; }
+        public abstract string Usage { get; }
+
+        [CommandArgument("Base", Required = true)]
+        public virtual Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(0);
+        }
+    }
+
+    private sealed class DerivedValidationCommand : BaseValidationCommand
+    {
+        public override string Name => "Validate-Override";
+        public override string Description => "Test command for override attribute validation.";
+        public override string Usage => "Usage: Validate-Override -Base <text> -Extra <number>";
+
+        [CommandArgument("Extra", Required = true, ValueType = typeof(int), Min = 1)]
+        public override async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+        {
+            var baseResult = await base.ExecuteAsync(context, arguments, cancellationToken);
+            if (baseResult != 0)
+            {
+                return baseResult;
+            }
+
+            await context.Output.WriteLineAsync("override-validation-ran");
+            return 0;
         }
     }
 }

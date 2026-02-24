@@ -393,6 +393,9 @@ Sample plugin export command:
 
 ```text
 Export-AccountsToCsv -Path .\exports\active-accounts.csv
+Export-AccountsToCsv -Path .\exports\active-accounts.csv -IncludeDescription true
+Import-AccountsFromCsv -Path .\data\accounts.csv -UseUpsert false
+Import-AccountsFromExcel -Path .\data\accounts.xlsx -UseUpsert false
 ```
 
 ## Create Plugin Commands

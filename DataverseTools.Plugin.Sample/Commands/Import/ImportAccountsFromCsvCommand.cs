@@ -9,9 +9,19 @@ namespace DataverseTools.Plugin.Sample.Commands.Import;
 
 public sealed class ImportAccountsFromCsvCommand : DataverseCsvImportCommandBase
 {
+    private bool useUpsertByAccountNumber = true;
+
     public override string Name => "Import-AccountsFromCsv";
     public override string Description => "Imports account rows from a CSV file into Dataverse.";
+    public override string Usage => $"{base.Usage} [-UseUpsert <true|false>]";
     protected override string NoRowsMessage => "No account rows found in CSV.";
+
+    [CommandArgument("UseUpsert", ValueType = typeof(bool))]
+    public override Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        useUpsertByAccountNumber = !arguments.TryGetValue<bool>(out var parsedUseUpsert, "UseUpsert") || parsedUseUpsert;
+        return ExecuteImportAsync(context, arguments, cancellationToken);
+    }
 
     protected override Task ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)
     {
@@ -84,6 +94,14 @@ public sealed class ImportAccountsFromCsvCommand : DataverseCsvImportCommandBase
 
     protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient)
     {
+        if (!useUpsertByAccountNumber)
+        {
+            return new CreateRequest
+            {
+                Target = entity
+            };
+        }
+
         var accountNumber = entity.GetAttributeValue<string>("accountnumber");
         if (string.IsNullOrWhiteSpace(accountNumber))
         {

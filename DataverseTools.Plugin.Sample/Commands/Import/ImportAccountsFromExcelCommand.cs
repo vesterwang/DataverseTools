@@ -9,9 +9,19 @@ namespace DataverseTools.Plugin.Sample.Commands.Import;
 
 public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommandBase
 {
+    private bool useUpsertByAccountNumber = true;
+
     public override string Name => "Import-AccountsFromExcel";
     public override string Description => "Imports account rows from an Excel workbook (.xlsx) into Dataverse.";
+    public override string Usage => $"{base.Usage} [-UseUpsert <true|false>]";
     protected override string NoRowsMessage => "No account rows found in worksheet.";
+
+    [CommandArgument("UseUpsert", ValueType = typeof(bool))]
+    public override Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        useUpsertByAccountNumber = !arguments.TryGetValue<bool>(out var parsedUseUpsert, "UseUpsert") || parsedUseUpsert;
+        return ExecuteImportAsync(context, arguments, cancellationToken);
+    }
 
     protected override Task ValidateDocumentAsync(ExcelDocument excelDocument, CommandContext context, CancellationToken cancellationToken)
     {
@@ -84,6 +94,14 @@ public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommand
 
     protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient)
     {
+        if (!useUpsertByAccountNumber)
+        {
+            return new CreateRequest
+            {
+                Target = entity
+            };
+        }
+
         var accountNumber = entity.GetAttributeValue<string>("accountnumber");
         if (string.IsNullOrWhiteSpace(accountNumber))
         {
