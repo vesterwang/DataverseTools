@@ -146,6 +146,23 @@ public class CommandRuntimeTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_WhenCanceled_ThrowsOperationCanceledException()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new TestCommandModule("Invoke-Cancelable", async (_, _, cancellationToken) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            return 0;
+        }));
+
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            runtime.ExecuteAsync("Invoke-Cancelable", cancellationTokenSource.Token));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_AttributeValidation_RequiredArgumentMissing_ReturnsOne()
     {
         var output = new StringWriter();

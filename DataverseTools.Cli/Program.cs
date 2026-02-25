@@ -30,16 +30,21 @@ public static class Program
 		using var logWriter = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = true };
 		using var output = new TeeTextWriter(Console.Out, new TimestampedTextWriter(logWriter));
 
-		var cancellationTokenSource = new CancellationTokenSource();
+		var applicationCancellationTokenSource = new CancellationTokenSource();
+		CancellationTokenSource? activeCommandCancellationTokenSource = null;
 		Console.CancelKeyPress += (_, eventArgs) =>
 		{
 			eventArgs.Cancel = true;
-			cancellationTokenSource.Cancel();
+
+			if (activeCommandCancellationTokenSource is { IsCancellationRequested: false })
+			{
+				activeCommandCancellationTokenSource.Cancel();
+			}
 		};
 
 		var configPath = Path.Combine(Environment.CurrentDirectory, "dataverse.tools.json");
 		var configurationStore = new JsonConfigurationStore(configPath);
-		var configuration = await configurationStore.LoadAsync(cancellationTokenSource.Token);
+		var configuration = await configurationStore.LoadAsync(applicationCancellationTokenSource.Token);
 
 		var session = new EnvironmentSession();
 		if (!string.IsNullOrWhiteSpace(configuration.ActiveEnvironmentName)
@@ -60,7 +65,7 @@ public static class Program
 			earlyBoundInspector,
 			output,
 			enableScheduledTaskWorker: true,
-			applicationCancellationToken: cancellationTokenSource.Token);
+			applicationCancellationToken: applicationCancellationTokenSource.Token);
 
 		runtime.RegisterModule(new BuiltInModule());
 
@@ -76,7 +81,10 @@ public static class Program
 		{
 			var commandText = string.Join(' ', args);
 			LogCommand(logWriter, commandText);
-			var exitCode = await runtime.ExecuteAsync(commandText, cancellationTokenSource.Token);
+			using var commandCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(applicationCancellationTokenSource.Token);
+			activeCommandCancellationTokenSource = commandCancellationTokenSource;
+			var exitCode = await runtime.ExecuteAsync(commandText, commandCancellationTokenSource.Token);
+			activeCommandCancellationTokenSource = null;
 			LogCommand(logWriter, $"Command exit code: {exitCode}");
 			Environment.Exit(exitCode);
 		}
@@ -89,18 +97,21 @@ public static class Program
 		Console.WriteLine("Quick Tips:");
 		Console.WriteLine("  • Type 'Get-Command' to list all available commands");
 		Console.WriteLine("  • Press 'Tab' to autocomplete commands and arguments");
+		Console.WriteLine("  • Press Ctrl+R to search command history");
+		Console.WriteLine("  • Press Ctrl+C to cancel input or interrupt a running command");
 		Console.WriteLine("  • Type 'Exit' to quit");
 		Console.WriteLine();
 		Console.WriteLine($"Logging command output to: {logFilePath}");
 
 		var historyFilePath = Path.Combine(logsPath, ".history");
-		var commandHistory = LoadCommandHistory(historyFilePath, output);
+		var commandHistory = CommandHistoryStorage.Load(historyFilePath, output);
+		var commandLineEditor = new CommandLineEditor(runtime, commandHistory);
 
-		while (!cancellationTokenSource.IsCancellationRequested)
+		while (true)
 		{
 			var environmentLabel = session.ActiveEnvironmentName ?? "no-env";
 			var prompt = $"Dvt[{environmentLabel}]> ";
-			var commandLine = ReadCommandLine(prompt, runtime, commandHistory);
+			var commandLine = commandLineEditor.ReadLine(prompt);
 			if (string.IsNullOrWhiteSpace(commandLine))
 			{
 				continue;
@@ -108,7 +119,7 @@ public static class Program
 
 			if (commandHistory.Add(commandLine))
 			{
-				AppendCommandHistory(historyFilePath, commandLine, output);
+				CommandHistoryStorage.Append(historyFilePath, commandLine, output);
 			}
 
 			if (commandLine.Equals("exit", StringComparison.OrdinalIgnoreCase))
@@ -118,270 +129,30 @@ public static class Program
 			}
 
 			LogCommand(logWriter, commandLine);
-			var exitCode = await runtime.ExecuteAsync(commandLine, cancellationTokenSource.Token);
-			LogCommand(logWriter, $"Command exit code: {exitCode}");
+
+			using var commandCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(applicationCancellationTokenSource.Token);
+			activeCommandCancellationTokenSource = commandCancellationTokenSource;
+
+			try
+			{
+				var exitCode = await runtime.ExecuteAsync(commandLine, commandCancellationTokenSource.Token);
+				LogCommand(logWriter, $"Command exit code: {exitCode}");
+			}
+			catch (OperationCanceledException) when (commandCancellationTokenSource.IsCancellationRequested)
+			{
+				await output.WriteLineAsync("Command cancelled.");
+				LogCommand(logWriter, "Command cancelled.");
+			}
+			finally
+			{
+				activeCommandCancellationTokenSource = null;
+			}
 		}
 
 		LogCommand(logWriter, "Session ended.");
 
 	}
 
-	private static string ReadCommandLine(string prompt, CommandRuntime runtime, CommandHistory commandHistory)
-	{
-		Console.Write(prompt);
-
-		var input = new StringBuilder();
-		var completionState = new CompletionState();
-
-		while (true)
-		{
-			var key = Console.ReadKey(intercept: true);
-
-			if (key.Key == ConsoleKey.Enter)
-			{
-				Console.WriteLine();
-				return input.ToString();
-			}
-
-			if (key.Key == ConsoleKey.Backspace)
-			{
-				if (input.Length > 0)
-				{
-					input.Remove(input.Length - 1, 1);
-					commandHistory.ResetNavigation();
-					completionState.Reset();
-					RewriteLine(prompt, input.ToString());
-				}
-
-				continue;
-			}
-
-			if (key.Key == ConsoleKey.Tab)
-			{
-				if (ApplyTabCompletion(prompt, input, runtime, completionState))
-				{
-					commandHistory.ResetNavigation();
-					RewriteLine(prompt, input.ToString());
-				}
-
-				continue;
-			}
-
-			if (key.Key == ConsoleKey.UpArrow)
-			{
-				if (commandHistory.TryGetPrevious(out var previousCommand))
-				{
-					input.Clear();
-					input.Append(previousCommand);
-					completionState.Reset();
-					RewriteLine(prompt, input.ToString());
-				}
-
-				continue;
-			}
-
-			if (key.Key == ConsoleKey.DownArrow)
-			{
-				if (commandHistory.TryGetNext(out var nextCommand))
-				{
-					input.Clear();
-					input.Append(nextCommand);
-					completionState.Reset();
-					RewriteLine(prompt, input.ToString());
-				}
-
-				continue;
-			}
-
-			if (!char.IsControl(key.KeyChar))
-			{
-				input.Append(key.KeyChar);
-				commandHistory.ResetNavigation();
-				completionState.Reset();
-				Console.Write(key.KeyChar);
-			}
-		}
-	}
-
-	private static bool ApplyTabCompletion(string prompt, StringBuilder input, CommandRuntime runtime, CompletionState completionState)
-	{
-		var text = input.ToString();
-		var tokens = Tokenize(text);
-		var endsWithSpace = text.Length == 0 || char.IsWhiteSpace(text[^1]);
-
-		if (tokens.Count == 0)
-		{
-			var matches = CommandCompletion.GetCommandMatches(runtime.RegisteredCommands, string.Empty);
-			return ApplyCompletion(matches, string.Empty, completionState, CompletionMode.Command, null, input);
-		}
-
-		if (tokens.Count == 1 && !endsWithSpace)
-		{
-			var prefix = tokens[0];
-			var matches = CommandCompletion.GetCommandMatches(runtime.RegisteredCommands, prefix);
-			return ApplyCompletion(matches, prefix, completionState, CompletionMode.Command, null, input);
-		}
-
-		var commandName = tokens[0];
-		var command = runtime.RegisteredCommands.FirstOrDefault(candidate =>
-			candidate.Name.Equals(commandName, StringComparison.OrdinalIgnoreCase));
-
-		if (command is null)
-		{
-			return false;
-		}
-
-		var argumentPrefix = string.Empty;
-		if (!endsWithSpace)
-		{
-			argumentPrefix = tokens[^1];
-		}
-
-		var normalizedPrefix = argumentPrefix.StartsWith('-') ? argumentPrefix[1..] : argumentPrefix;
-		var assignedKeys = GetAssignedArgumentKeys(tokens);
-		var argumentMatches = CommandCompletion.GetArgumentMatches(command, normalizedPrefix, assignedKeys)
-			.Select(match => $"-{match}")
-			.ToArray();
-
-		return ApplyCompletion(argumentMatches, argumentPrefix, completionState, CompletionMode.Argument, commandName, input);
-	}
-
-	private static bool ApplyCompletion(
-		IReadOnlyList<string> matches,
-		string prefix,
-		CompletionState completionState,
-		CompletionMode mode,
-		string? commandName,
-		StringBuilder input)
-	{
-		if (matches.Count == 0)
-		{
-			return false;
-		}
-
-		if (!completionState.Matches.SequenceEqual(matches, StringComparer.OrdinalIgnoreCase)
-			|| !string.Equals(completionState.Prefix, prefix, StringComparison.OrdinalIgnoreCase)
-			|| completionState.Mode != mode
-			|| !string.Equals(completionState.CommandName, commandName, StringComparison.OrdinalIgnoreCase))
-		{
-			completionState.Set(mode, prefix, commandName, matches);
-		}
-		else
-		{
-			completionState.Advance();
-		}
-
-		var suggestion = completionState.CurrentSuggestion;
-		if (string.IsNullOrWhiteSpace(suggestion))
-		{
-			return false;
-		}
-
-		ReplaceLastToken(input, suggestion);
-		return true;
-	}
-
-	private static void ReplaceLastToken(StringBuilder input, string replacement)
-	{
-		if (input.Length == 0)
-		{
-			input.Append(replacement);
-			return;
-		}
-
-		if (char.IsWhiteSpace(input[^1]))
-		{
-			input.Append(replacement);
-			return;
-		}
-
-		var lastSpaceIndex = -1;
-		for (var index = input.Length - 1; index >= 0; index--)
-		{
-			if (char.IsWhiteSpace(input[index]))
-			{
-				lastSpaceIndex = index;
-				break;
-			}
-		}
-
-		var startIndex = lastSpaceIndex + 1;
-		input.Remove(startIndex, input.Length - startIndex);
-		input.Append(replacement);
-	}
-
-	private static HashSet<string> GetAssignedArgumentKeys(IReadOnlyList<string> tokens)
-	{
-		var assigned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-		for (var index = 1; index < tokens.Count; index++)
-		{
-			var token = tokens[index];
-			if (!token.StartsWith('-'))
-			{
-				continue;
-			}
-
-			var key = token.TrimStart('-');
-			if (string.IsNullOrWhiteSpace(key))
-			{
-				continue;
-			}
-
-			if (index + 1 < tokens.Count && !tokens[index + 1].StartsWith('-'))
-			{
-				assigned.Add(key);
-				index++;
-			}
-		}
-
-		return assigned;
-	}
-
-	private static List<string> Tokenize(string commandLine)
-	{
-		var result = new List<string>();
-		var current = new List<char>();
-		var inQuotes = false;
-
-		foreach (var character in commandLine)
-		{
-			if (character == '"')
-			{
-				inQuotes = !inQuotes;
-				continue;
-			}
-
-			if (char.IsWhiteSpace(character) && !inQuotes)
-			{
-				if (current.Count > 0)
-				{
-					result.Add(new string(current.ToArray()));
-					current.Clear();
-				}
-
-				continue;
-			}
-
-			current.Add(character);
-		}
-
-		if (current.Count > 0)
-		{
-			result.Add(new string(current.ToArray()));
-		}
-
-		return result;
-	}
-
-	private static void RewriteLine(string prompt, string input)
-	{
-		Console.Write('\r');
-		Console.Write(new string(' ', Console.BufferWidth - 1));
-		Console.Write('\r');
-		Console.Write(prompt);
-		Console.Write(input);
-	}
 
 	private static bool IsHelpFlag(string argument)
 	{
@@ -401,173 +172,6 @@ public static class Program
 		writer.WriteLine($"[{DateTimeOffset.Now:O}]> {text}");
 	}
 
-	private static CommandHistory LoadCommandHistory(string historyFilePath, TextWriter output)
-	{
-		var history = new CommandHistory();
-		try
-		{
-			if (!File.Exists(historyFilePath))
-			{
-				return history;
-			}
-
-			foreach (var command in File.ReadLines(historyFilePath))
-			{
-				history.Add(command);
-			}
-		}
-		catch (Exception exception)
-		{
-			output.WriteLine($"Warning: failed to load command history from '{historyFilePath}': {exception.Message}");
-		}
-
-		return history;
-	}
-
-	private static void AppendCommandHistory(string historyFilePath, string command, TextWriter output)
-	{
-		if (string.IsNullOrWhiteSpace(command))
-		{
-			return;
-		}
-
-		try
-		{
-			var directory = Path.GetDirectoryName(historyFilePath);
-			if (!string.IsNullOrWhiteSpace(directory))
-			{
-				Directory.CreateDirectory(directory);
-			}
-
-			File.AppendAllText(historyFilePath, command + Environment.NewLine);
-		}
-		catch (Exception exception)
-		{
-			output.WriteLine($"Warning: failed to persist command history to '{historyFilePath}': {exception.Message}");
-		}
-	}
-}
-
-internal enum CompletionMode
-{
-	None,
-	Command,
-	Argument
-}
-
-internal sealed class CommandHistory
-{
-	private readonly List<string> _commands = [];
-	private int _navigationIndex;
-
-	public bool Add(string command)
-	{
-		if (string.IsNullOrWhiteSpace(command))
-		{
-			return false;
-		}
-
-		if (_commands.Count == 0 || !_commands[^1].Equals(command, StringComparison.OrdinalIgnoreCase))
-		{
-			_commands.Add(command);
-			_navigationIndex = _commands.Count;
-			return true;
-		}
-
-		_navigationIndex = _commands.Count;
-		return false;
-	}
-
-	public bool TryGetPrevious(out string command)
-	{
-		command = string.Empty;
-		if (_commands.Count == 0)
-		{
-			return false;
-		}
-
-		if (_navigationIndex > _commands.Count)
-		{
-			_navigationIndex = _commands.Count;
-		}
-
-		if (_navigationIndex == 0)
-		{
-			command = _commands[0];
-			return true;
-		}
-
-		_navigationIndex--;
-		command = _commands[_navigationIndex];
-		return true;
-	}
-
-	public bool TryGetNext(out string command)
-	{
-		command = string.Empty;
-		if (_commands.Count == 0)
-		{
-			return false;
-		}
-
-		if (_navigationIndex >= _commands.Count)
-		{
-			return false;
-		}
-
-		_navigationIndex++;
-		if (_navigationIndex == _commands.Count)
-		{
-			command = string.Empty;
-			return true;
-		}
-
-		command = _commands[_navigationIndex];
-		return true;
-	}
-
-	public void ResetNavigation()
-	{
-		_navigationIndex = _commands.Count;
-	}
-}
-
-internal sealed class CompletionState
-{
-	public CompletionMode Mode { get; private set; } = CompletionMode.None;
-	public string Prefix { get; private set; } = string.Empty;
-	public string? CommandName { get; private set; }
-	public int Index { get; private set; }
-	public IReadOnlyList<string> Matches { get; private set; } = [];
-	public string? CurrentSuggestion => Matches.Count > 0 ? Matches[Index] : null;
-
-	public void Set(CompletionMode mode, string prefix, string? commandName, IReadOnlyList<string> matches)
-	{
-		Mode = mode;
-		Prefix = prefix;
-		CommandName = commandName;
-		Matches = matches;
-		Index = 0;
-	}
-
-	public void Advance()
-	{
-		if (Matches.Count == 0)
-		{
-			return;
-		}
-
-		Index = (Index + 1) % Matches.Count;
-	}
-
-	public void Reset()
-	{
-		Mode = CompletionMode.None;
-		Prefix = string.Empty;
-		CommandName = null;
-		Matches = [];
-		Index = 0;
-	}
 }
 
 internal sealed class TeeTextWriter : TextWriter

@@ -148,6 +148,10 @@ public sealed class CommandRuntime : IAsyncDisposable
                 () => command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken),
                 cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception exception)
         {
             await context.Output.WriteLineAsync($"Command failed: {exception.Message}");

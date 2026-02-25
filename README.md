@@ -104,6 +104,12 @@ Get-Command
 
 This lists all available built-in and plugin commands.
 
+Interactive shell tips:
+
+- Use Left/Right arrows to move the cursor while editing.
+- Press Ctrl+R for reverse history search.
+- Press Ctrl+C to cancel the current input and return to the prompt (or interrupt a running command).
+
 ## Run and Debug in VS Code
 
 ### Run from terminal
