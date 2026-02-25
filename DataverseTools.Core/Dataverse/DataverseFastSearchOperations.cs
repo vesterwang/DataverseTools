@@ -382,7 +382,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
         {
             var aggregateAlias = aggregateAliasByOutput[column.OutputName];
             values[column.OutputName] = entity.Attributes.TryGetValue(aggregateAlias, out var attributeValue)
-                ? FormatValue(attributeValue)
+                ? ResolveDisplayValue(entity, aggregateAlias, attributeValue)
                 : string.Empty;
         }
 
@@ -537,7 +537,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
         {
             foreach (var attribute in entity.Attributes.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
             {
-                values[attribute.Key] = FormatValue(attribute.Value);
+                values[attribute.Key] = ResolveDisplayValue(entity, attribute.Key, attribute.Value);
             }
 
             return values;
@@ -560,7 +560,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             }
 
             values[column.OutputName] = entity.Attributes.TryGetValue(attributeKey, out var attributeValue)
-                ? FormatValue(attributeValue)
+                ? ResolveDisplayValue(entity, attributeKey, attributeValue)
                 : string.Empty;
         }
 
@@ -587,5 +587,16 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             bool boolValue => boolValue ? "true" : "false",
             _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty
         };
+    }
+
+    private static string ResolveDisplayValue(Entity entity, string attributeKey, object? attributeValue)
+    {
+        if (entity.FormattedValues.TryGetValue(attributeKey, out var formattedValue)
+            && !string.IsNullOrWhiteSpace(formattedValue))
+        {
+            return formattedValue;
+        }
+
+        return FormatValue(attributeValue);
     }
 }
