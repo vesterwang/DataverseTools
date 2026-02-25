@@ -163,6 +163,23 @@ public class CommandRuntimeTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_OpenMetadataExplorer_DoesNotWriteProgressIndicator()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output, progressIndicatorInterval: TimeSpan.FromMilliseconds(20));
+        runtime.RegisterModule(new TestCommandModule("Open-MetadataExplorer", async (_, _, cancellationToken) =>
+        {
+            await Task.Delay(70, cancellationToken);
+            return 0;
+        }));
+
+        var exitCode = await runtime.ExecuteAsync("Open-MetadataExplorer", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Processing 'Open-MetadataExplorer'... elapsed", output.ToString());
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WhenCanceled_ThrowsOperationCanceledException()
     {
         var output = new StringWriter();

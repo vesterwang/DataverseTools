@@ -200,6 +200,7 @@ When the command catalog grows, use these management commands:
 - `Query-Command -Name <text>` - searches active/disabled commands by keyword.
 - `Delete-Command -Name <Verb-Noun>` - disables a command and removes it from active command list.
 - `Open-FastSearch` - opens an interactive fast-search UI where admins can enter SQL-style queries and browse paginated results.
+- `Open-MetadataExplorer` - opens an interactive metadata explorer UI for searching tables and columns with detailed column attributes.
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
@@ -235,6 +236,40 @@ FROM opportunity o INNER JOIN account a ON a.accountid = o.parentaccountid SELEC
 Then use the UI controls: `Search`, `Prev`, `Next`, `Jump to page`, sortable column headers, `Export CSV`, `New Query`, or `Close`.
 Enable `Show translated query` to display the exact Dataverse query (FetchXML) translated from your SQL-style input for easier troubleshooting.
 The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`).
+
+## Metadata Explorer
+
+Use `Open-MetadataExplorer` to open an interactive browser UI focused on Dataverse tables and columns. It is optimized for admin workflows where you need to quickly locate tables/columns and inspect column attributes in one place.
+
+Usage:
+
+```text
+Open-MetadataExplorer
+```
+
+Example:
+
+```text
+Open-MetadataExplorer
+```
+
+Inside the UI, you can:
+
+- choose a solution from a picklist to load tables and columns for that solution only
+- search by logical/display/schema names for tables and columns
+- use advanced search syntax:
+- `account,contact` means account OR contact
+- `!acc` excludes values containing `acc`
+- `%ount` matches values ending with `ount`
+- `!%ount` excludes values ending with `ount`
+- `^acc` matches values starting with `acc`
+- `=account` matches exact value `account`
+- combine clauses with spaces for AND behavior (for example `account !%archive`)
+- switch focus mode between tables only, columns only, or both
+- browse matched tables in the left panel with column match counts
+- inspect the selected table's column attributes (type, choices, required level, searchable/custom/read/create/update flags, max length, description)
+- expand `Choices` cells when needed for large option sets (collapsed by default to keep the grid readable)
+- open the selected table directly in Power Apps from the table detail link
 
 ## Batch Jobs
 
