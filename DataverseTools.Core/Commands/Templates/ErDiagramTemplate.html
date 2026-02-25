@@ -4,67 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ER Diagram - {{SOLUTION_NAME}}</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body { margin: 0; font-family: Segoe UI, Arial, sans-serif; }
-    .layout { display: grid; grid-template-columns: 320px 1fr; min-height: 100vh; }
-    .sidebar { border-right: 1px solid #cccccc44; padding: 16px; }
-    .sidebar h1 { margin: 0 0 8px; font-size: 1.1rem; }
-    .muted { color: #666; font-size: 0.9rem; }
-    .stats { margin-top: 12px; font-size: 0.9rem; }
-    .controls { margin-top: 16px; display: grid; gap: 8px; }
-    input[type='search'] { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #8884; }
-    button { padding: 8px 10px; border-radius: 6px; border: 1px solid #8884; cursor: pointer; }
-    .entity-filter { margin-top: 16px; border: 1px solid #8884; border-radius: 8px; padding: 8px; }
-    .entity-filter h2 { margin: 0 0 8px; font-size: 0.95rem; }
-    .entity-actions { display: flex; gap: 6px; margin-bottom: 8px; }
-    .entity-actions button { flex: 1; padding: 6px 8px; font-size: 0.8rem; }
-    .entity-list { max-height: 280px; overflow: auto; display: grid; gap: 6px; }
-    .entity-item { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
-    .entity-item input { margin: 0; }
-    .entity-item .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .entity-empty { font-size: 0.8rem; color: #666; }
-    .diagram-wrap { position: relative; overflow: hidden; }
-    svg { width: 100%; height: 100vh; background: #f7f7f7; }
-    .node rect { fill: #ffffff; stroke: #2a5aa5; stroke-width: 1.3; rx: 7; ry: 7; }
-    .node .header { fill: #e9f1fe; stroke: #2a5aa5; stroke-width: 1.3; }
-    .node text { font-size: 12px; fill: #0d1b2a; user-select: none; }
-    .node.selected rect { stroke: #ca6702; stroke-width: 2.4; }
-    .node .toggle { cursor: pointer; font-size: 13px; font-weight: bold; }
-    .node .field { font-size: 11px; fill: #334155; }
-    .node .field.match { fill: #b45309; font-weight: 600; }
-    .edge { stroke: #5c677d; stroke-width: 1.4; }
-    .edge.nn { stroke-dasharray: 6 4; }
-    .edge-label { font-size: 10px; fill: #3a3a3a; }
-    .card-label {
-      font-size: 11px;
-      fill: #1f2937;
-      font-weight: 600;
-      paint-order: stroke;
-      stroke: #f7f7f7;
-      stroke-width: 4;
-      stroke-linejoin: round;
-      pointer-events: none;
-    }
-    .help { margin-top: 12px; font-size: 0.8rem; color: #666; }
-    .dvt-footer {
-      position: fixed;
-      left: 50%;
-      bottom: 10px;
-      transform: translateX(-50%);
-      font-size: 11px;
-      font-weight: 600;
-      color: #6b7280;
-      background: #ffffffcc;
-      border: 1px solid #d1d5db;
-      border-radius: 999px;
-      padding: 4px 10px;
-      pointer-events: none;
-      z-index: 999;
-    }
-  </style>
+  <link rel="stylesheet" href="./SharedStyles.css" />
 </head>
-<body>
+<body class="dvt-er-diagram">
   <div class="layout">
     <aside class="sidebar">
       <h1>Entity Relationship Diagram</h1>
@@ -104,6 +46,7 @@
   </div>
   <div class="dvt-footer">DataverseTools (DVT)</div>
 
+  <script src="./SharedScripts.js"></script>
   <script>
     const data = {{DATA_JSON}};
     const svg = document.getElementById('diagram');

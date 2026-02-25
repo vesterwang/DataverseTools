@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using DataverseTools.Core.Commands.Templates;
 
 namespace DataverseTools.Core.Commands.Solution;
 
@@ -21,20 +21,17 @@ internal sealed record SolutionIndexSummary(
 
 internal sealed class SolutionComponentIndexWriter
 {
-    private const string TemplateResourceName = "DataverseTools.Core.Commands.Solution.Templates.ComponentIndexTemplate.html";
-
-    private static readonly Lazy<string> Template = new(LoadTemplate);
-
     public string Write(string unpackFolder, IReadOnlyCollection<SolutionComponentIndexEntry> entries, SolutionIndexSummary summary)
     {
         var indexPath = Path.Combine(unpackFolder, "index.html");
+        HtmlTemplateRenderer.WriteSharedAssets(unpackFolder);
         var groupedEntries = entries
             .OrderBy(entry => entry.ComponentType, StringComparer.OrdinalIgnoreCase)
             .ThenBy(entry => entry.ComponentName, StringComparer.OrdinalIgnoreCase)
             .GroupBy(entry => entry.ComponentType, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var html = Template.Value
+        var html = HtmlTemplateRenderer.Render("ComponentIndexTemplate.html")
             .Replace("{{TOTAL_COMPONENTS}}", entries.Count.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("{{SUMMARY_ITEMS}}", BuildSummaryItems(summary), StringComparison.Ordinal)
             .Replace("{{NAV_ITEMS}}", BuildNavItems(groupedEntries), StringComparison.Ordinal)
@@ -42,19 +39,6 @@ internal sealed class SolutionComponentIndexWriter
 
         File.WriteAllText(indexPath, html);
         return indexPath;
-    }
-
-    private static string LoadTemplate()
-    {
-        var assembly = Assembly.GetExecutingAssembly();
-        using var stream = assembly.GetManifestResourceStream(TemplateResourceName);
-        if (stream is null)
-        {
-            throw new InvalidOperationException($"Embedded HTML template '{TemplateResourceName}' was not found.");
-        }
-
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
     }
 
     private static string BuildSummaryItems(SolutionIndexSummary summary)
@@ -99,7 +83,7 @@ internal sealed class SolutionComponentIndexWriter
         foreach (var group in groupedEntries)
         {
             var sectionId = ToSectionId(group.Key);
-            sb.AppendLine("    <section>");
+            sb.AppendLine("    <section class=\"panel component-section\">");
             sb.AppendLine($"      <h2 id=\"{HtmlEncode(sectionId)}\">{HtmlEncode(group.Key)} ({group.Count()})</h2>");
             sb.AppendLine("      <table>");
             sb.AppendLine("        <thead><tr><th>Name</th><th>Path</th><th>Links</th></tr></thead>");
