@@ -15,7 +15,13 @@ internal sealed class CommandLineEditor
 
 	public string ReadLine(string prompt)
 	{
+		var startLeft = Console.CursorLeft;
+		var startTop = Console.CursorTop;
 		Console.Write(prompt);
+		var renderState = new LineRenderState(
+			startLeft,
+			startTop,
+			CalculateRenderedLineCount(prompt, startLeft, GetConsoleWidth()));
 		var originalTreatControlCAsInput = Console.TreatControlCAsInput;
 		Console.TreatControlCAsInput = true;
 
@@ -43,7 +49,7 @@ internal sealed class CommandLineEditor
 
 				if (key.Key == ConsoleKey.R && key.Modifiers.HasFlag(ConsoleModifiers.Control))
 				{
-					HandleReverseSearch(prompt, input, ref cursorIndex);
+					HandleReverseSearch(prompt, input, ref cursorIndex, ref renderState);
 					continue;
 				}
 
@@ -55,7 +61,7 @@ internal sealed class CommandLineEditor
 					cursorIndex--;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				}
 
 				continue;
@@ -68,7 +74,7 @@ internal sealed class CommandLineEditor
 					input.Remove(cursorIndex, 1);
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				}
 
 				continue;
@@ -80,7 +86,7 @@ internal sealed class CommandLineEditor
 				{
 					_commandHistory.ResetNavigation();
 					cursorIndex = input.Length;
-					RewriteLine(prompt, input.ToString(), cursorIndex);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				}
 
 				continue;
@@ -94,7 +100,7 @@ internal sealed class CommandLineEditor
 					input.Append(previousCommand);
 					_completionState.Reset();
 					cursorIndex = input.Length;
-					RewriteLine(prompt, input.ToString(), cursorIndex);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				}
 
 				continue;
@@ -108,7 +114,7 @@ internal sealed class CommandLineEditor
 					input.Append(nextCommand);
 					_completionState.Reset();
 					cursorIndex = input.Length;
-					RewriteLine(prompt, input.ToString(), cursorIndex);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				}
 
 				continue;
@@ -119,7 +125,7 @@ internal sealed class CommandLineEditor
 				if (cursorIndex > 0)
 				{
 					cursorIndex--;
-					SetCursorPosition(prompt, cursorIndex);
+					SetCursorPosition(prompt, cursorIndex, renderState);
 				}
 
 				continue;
@@ -130,7 +136,7 @@ internal sealed class CommandLineEditor
 				if (cursorIndex < input.Length)
 				{
 					cursorIndex++;
-					SetCursorPosition(prompt, cursorIndex);
+					SetCursorPosition(prompt, cursorIndex, renderState);
 				}
 
 				continue;
@@ -139,14 +145,14 @@ internal sealed class CommandLineEditor
 			if (key.Key == ConsoleKey.Home)
 			{
 				cursorIndex = 0;
-				SetCursorPosition(prompt, cursorIndex);
+				SetCursorPosition(prompt, cursorIndex, renderState);
 				continue;
 			}
 
 			if (key.Key == ConsoleKey.End)
 			{
 				cursorIndex = input.Length;
-				SetCursorPosition(prompt, cursorIndex);
+				SetCursorPosition(prompt, cursorIndex, renderState);
 				continue;
 			}
 
@@ -156,7 +162,7 @@ internal sealed class CommandLineEditor
 					cursorIndex++;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				}
 			}
 		}
@@ -336,23 +342,47 @@ internal sealed class CommandLineEditor
 		return result;
 	}
 
-	private static void RewriteLine(string prompt, string input, int cursorIndex)
+	private static void RewriteLine(string prompt, string input, int cursorIndex, ref LineRenderState renderState)
 	{
-		Console.Write('\r');
-		Console.Write(new string(' ', Console.BufferWidth - 1));
-		Console.Write('\r');
-		Console.Write(prompt);
-		Console.Write(input);
-		SetCursorPosition(prompt, cursorIndex);
+		RewriteAbsoluteLine(prompt + input, prompt.Length + cursorIndex, ref renderState);
 	}
 
-	private static void SetCursorPosition(string prompt, int cursorIndex)
+	private static void RewriteAbsoluteLine(string content, int cursorColumn, ref LineRenderState renderState)
 	{
-		var left = Math.Min(prompt.Length + cursorIndex, Console.BufferWidth - 1);
-		Console.SetCursorPosition(left, Console.CursorTop);
+		var width = GetConsoleWidth();
+		for (var lineOffset = 0; lineOffset < renderState.RenderedLineCount; lineOffset++)
+		{
+			var left = lineOffset == 0 ? renderState.StartLeft : 0;
+			var top = renderState.StartTop + lineOffset;
+			SetCursorPositionSafe(left, top);
+			Console.Write(new string(' ', Math.Max(width - left, 0)));
+		}
+
+		SetCursorPositionSafe(renderState.StartLeft, renderState.StartTop);
+		Console.Write(content);
+
+		renderState = renderState with
+		{
+			RenderedLineCount = CalculateRenderedLineCount(content, renderState.StartLeft, width)
+		};
+
+		var position = CalculateCursorPosition(renderState.StartLeft, renderState.StartTop, cursorColumn, width);
+		SetCursorPositionSafe(position.Left, position.Top);
 	}
 
-	private void HandleReverseSearch(string prompt, StringBuilder input, ref int cursorIndex)
+	private static void SetCursorPosition(string prompt, int cursorIndex, LineRenderState renderState)
+	{
+		var width = GetConsoleWidth();
+		var position = CalculateCursorPosition(
+			renderState.StartLeft,
+			renderState.StartTop,
+			prompt.Length + cursorIndex,
+			width);
+
+		SetCursorPositionSafe(position.Left, position.Top);
+	}
+
+	private void HandleReverseSearch(string prompt, StringBuilder input, ref int cursorIndex, ref LineRenderState renderState)
 	{
 		var originalInput = input.ToString();
 		var originalCursor = cursorIndex;
@@ -378,7 +408,7 @@ internal sealed class CommandLineEditor
 
 		while (true)
 		{
-			RewriteSearchLine(searchQuery.ToString(), match ?? string.Empty);
+			RewriteSearchLine(searchQuery.ToString(), match ?? string.Empty, ref renderState);
 			var key = Console.ReadKey(intercept: true);
 
 			if (key.Key == ConsoleKey.Enter)
@@ -390,14 +420,14 @@ internal sealed class CommandLineEditor
 					cursorIndex = input.Length;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 					return;
 				}
 
 				input.Clear();
 				input.Append(originalInput);
 				cursorIndex = originalCursor;
-				RewriteLine(prompt, input.ToString(), cursorIndex);
+				RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				return;
 			}
 
@@ -406,7 +436,7 @@ internal sealed class CommandLineEditor
 				input.Clear();
 				input.Append(originalInput);
 				cursorIndex = originalCursor;
-				RewriteLine(prompt, input.ToString(), cursorIndex);
+				RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
 				return;
 			}
 
@@ -438,11 +468,81 @@ internal sealed class CommandLineEditor
 		}
 	}
 
-	private static void RewriteSearchLine(string query, string match)
+	private static void RewriteSearchLine(string query, string match, ref LineRenderState renderState)
 	{
-		Console.Write('\r');
-		Console.Write(new string(' ', Console.BufferWidth - 1));
-		Console.Write('\r');
-		Console.Write($"(reverse-i-search)`{query}': {match}");
+		var searchLine = $"(reverse-i-search)`{query}': {match}";
+		RewriteAbsoluteLine(searchLine, searchLine.Length, ref renderState);
 	}
+
+	internal static int CalculateRenderedLineCount(string text, int startLeft, int bufferWidth)
+	{
+		if (bufferWidth <= 0)
+		{
+			return 1;
+		}
+
+		return (Math.Max(startLeft, 0) + text.Length) / bufferWidth + 1;
+	}
+
+	internal static (int Left, int Top) CalculateCursorPosition(int startLeft, int startTop, int contentLength, int bufferWidth)
+	{
+		var width = Math.Max(bufferWidth, 1);
+		var absoluteColumn = Math.Max(startLeft, 0) + Math.Max(contentLength, 0);
+		var top = Math.Max(startTop, 0) + absoluteColumn / width;
+		var left = absoluteColumn % width;
+		return (left, top);
+	}
+
+	private static int GetConsoleWidth()
+	{
+		return Math.Max(Console.BufferWidth, 1);
+	}
+
+	private static int GetConsoleHeight()
+	{
+		return Math.Max(Console.BufferHeight, 1);
+	}
+
+	private static void SetCursorPositionSafe(int left, int top)
+	{
+		var width = GetConsoleWidth();
+		var safeLeft = Math.Clamp(left, 0, width - 1);
+		var safeTop = Math.Max(top, 0);
+
+		EnsureBufferHeightForTop(safeTop);
+
+		var height = GetConsoleHeight();
+		if (safeTop >= height)
+		{
+			safeTop = height - 1;
+		}
+
+		Console.SetCursorPosition(safeLeft, safeTop);
+	}
+
+	private static void EnsureBufferHeightForTop(int top)
+	{
+		if (top < GetConsoleHeight())
+		{
+			return;
+		}
+
+		if (!OperatingSystem.IsWindows())
+		{
+			return;
+		}
+
+		try
+		{
+			Console.BufferHeight = top + 1;
+		}
+		catch (ArgumentOutOfRangeException)
+		{
+		}
+		catch (IOException)
+		{
+		}
+	}
+
+	private readonly record struct LineRenderState(int StartLeft, int StartTop, int RenderedLineCount);
 }

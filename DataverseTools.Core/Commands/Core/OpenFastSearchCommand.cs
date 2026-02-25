@@ -93,7 +93,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
             {
                 try
                 {
-                    listener.Close();
+                    listener.Abort();
                 }
                 catch
                 {
@@ -104,6 +104,11 @@ public sealed class OpenFastSearchCommand : IToolCommand
             {
                 var httpContext = await ReceiveContextAsync(listener, cancellationToken);
                 if (httpContext is null)
+                {
+                    break;
+                }
+
+                if (cancellationToken.IsCancellationRequested)
                 {
                     break;
                 }
@@ -130,7 +135,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 && path.Equals("/", StringComparison.OrdinalIgnoreCase))
             {
                 var html = BuildHtml(defaultPageSize, environmentName, environmentUrl);
-                await WriteTextAsync(context.Response, html, "text/html; charset=utf-8", HttpStatusCode.OK);
+                await TryWriteTextAsync(context.Response, html, "text/html; charset=utf-8", HttpStatusCode.OK);
                 return false;
             }
 
@@ -140,11 +145,14 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 try
                 {
                     var metadata = await metadataCache.GetAsync(connection, cancellationToken);
-                    await WriteJsonAsync(context.Response, MetadataResponse.Succeeded(metadata.Tables, metadata.FieldsByTable), HttpStatusCode.OK);
+                    await TryWriteJsonAsync(context.Response, MetadataResponse.Succeeded(metadata.Tables, metadata.FieldsByTable), HttpStatusCode.OK);
                 }
                 catch (Exception ex)
                 {
-                    await WriteJsonAsync(context.Response, MetadataResponse.Failed(ex.Message), HttpStatusCode.OK);
+                    if (!IsResponseWriteException(ex))
+                    {
+                        await TryWriteJsonAsync(context.Response, MetadataResponse.Failed(ex.Message), HttpStatusCode.OK);
+                    }
                 }
 
                 return false;
@@ -156,7 +164,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 var request = await DeserializeBodyAsync<SearchRequest>(context.Request);
                 if (request is null)
                 {
-                    await WriteJsonAsync(context.Response, SearchResponse.Failed("Invalid request."), HttpStatusCode.BadRequest);
+                    await TryWriteJsonAsync(context.Response, SearchResponse.Failed("Invalid request."), HttpStatusCode.BadRequest);
                     return false;
                 }
 
@@ -164,13 +172,32 @@ public sealed class OpenFastSearchCommand : IToolCommand
 
                 if (!FastSearchSqlParser.TryParse(request.Query, out var query, out var parseError) || query is null)
                 {
-                    await WriteJsonAsync(context.Response, SearchResponse.Failed(parseError ?? "Invalid SQL-style query."), HttpStatusCode.OK);
+                    await TryWriteJsonAsync(context.Response, SearchResponse.Failed(parseError ?? "Invalid SQL-style query."), HttpStatusCode.OK);
                     return false;
                 }
 
                 try
                 {
                     var pageNumber = request.PageNumber <= 0 ? 1 : request.PageNumber;
+                    string? translatedQuery = null;
+                    if (request.IncludeTranslatedQuery && operations is IFastSearchQueryTranslator translator)
+                    {
+                        try
+                        {
+                            translatedQuery = await translator.TranslateQueryAsync(
+                                connection,
+                                query,
+                                pageNumber,
+                                pageSize,
+                                request.PagingCookie,
+                                cancellationToken);
+                        }
+                        catch (Exception ex)
+                        {
+                            translatedQuery = $"Translation failed: {ex.Message}";
+                        }
+                    }
+
                     var page = await operations.QueryPageAsync(
                         connection,
                         query,
@@ -185,18 +212,22 @@ public sealed class OpenFastSearchCommand : IToolCommand
                         pageSize,
                         page.MoreRecords,
                         page.NextPagingCookie,
-                                                page.TotalRecordCount,
-                                                page.TotalPageCount,
-                                                query.SelectedColumns
-                                                    .Select(column => new SearchColumnResponse(column.OutputName, column.SourceEntity, column.AttributeName))
-                                                    .ToArray(),
-                                                page.Rows.Select(row => new SearchRowResponse(row.RecordId, row.Values)).ToArray());
+                        page.TotalRecordCount,
+                        page.TotalPageCount,
+                        query.SelectedColumns
+                            .Select(column => new SearchColumnResponse(column.OutputName, column.SourceEntity, column.AttributeName))
+                            .ToArray(),
+                        page.Rows.Select(row => new SearchRowResponse(row.RecordId, row.Values)).ToArray(),
+                        translatedQuery);
 
-                    await WriteJsonAsync(context.Response, response, HttpStatusCode.OK);
+                    await TryWriteJsonAsync(context.Response, response, HttpStatusCode.OK);
                 }
                 catch (Exception ex)
                 {
-                    await WriteJsonAsync(context.Response, SearchResponse.Failed(ex.Message), HttpStatusCode.OK);
+                    if (!IsResponseWriteException(ex))
+                    {
+                        await TryWriteJsonAsync(context.Response, SearchResponse.Failed(ex.Message), HttpStatusCode.OK);
+                    }
                 }
 
                 return false;
@@ -205,11 +236,11 @@ public sealed class OpenFastSearchCommand : IToolCommand
             if (context.Request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase)
                 && path.Equals("/api/shutdown", StringComparison.OrdinalIgnoreCase))
             {
-                await WriteJsonAsync(context.Response, new { success = true }, HttpStatusCode.OK);
+                await TryWriteJsonAsync(context.Response, new { success = true }, HttpStatusCode.OK);
                 return true;
             }
 
-            await WriteTextAsync(context.Response, "Not found", "text/plain; charset=utf-8", HttpStatusCode.NotFound);
+            await TryWriteTextAsync(context.Response, "Not found", "text/plain; charset=utf-8", HttpStatusCode.NotFound);
             return false;
         }
 
@@ -217,6 +248,11 @@ public sealed class OpenFastSearchCommand : IToolCommand
         {
             try
             {
+                if (!listener.IsListening)
+                {
+                    return null;
+                }
+
                 var contextTask = listener.GetContextAsync();
                 var completedTask = await Task.WhenAny(contextTask, Task.Delay(Timeout.Infinite, cancellationToken));
                 if (completedTask != contextTask)
@@ -234,6 +270,29 @@ public sealed class OpenFastSearchCommand : IToolCommand
             {
                 return null;
             }
+            catch (InvalidOperationException exception) when (cancellationToken.IsCancellationRequested && IsListenerShutdownException(exception))
+            {
+                return null;
+            }
+            catch (IOException) when (cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
+
+        private static bool IsListenerShutdownException(Exception exception)
+        {
+            if (exception is ObjectDisposedException)
+            {
+                return true;
+            }
+
+            if (exception.Message.Contains("ThreadPoolBoundHandle", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return exception.InnerException is not null && IsListenerShutdownException(exception.InnerException);
         }
 
         private static async Task<T?> DeserializeBodyAsync<T>(HttpListenerRequest request)
@@ -254,6 +313,17 @@ public sealed class OpenFastSearchCommand : IToolCommand
             await WriteTextAsync(response, json, "application/json; charset=utf-8", statusCode);
         }
 
+        private static async Task TryWriteJsonAsync(HttpListenerResponse response, object payload, HttpStatusCode statusCode)
+        {
+            try
+            {
+                await WriteJsonAsync(response, payload, statusCode);
+            }
+            catch (Exception exception) when (IsResponseWriteException(exception))
+            {
+            }
+        }
+
         private static async Task WriteTextAsync(HttpListenerResponse response, string text, string contentType, HttpStatusCode statusCode)
         {
             var bytes = Encoding.UTF8.GetBytes(text);
@@ -263,6 +333,33 @@ public sealed class OpenFastSearchCommand : IToolCommand
             response.Headers["Cache-Control"] = "no-store";
             await response.OutputStream.WriteAsync(bytes);
             response.OutputStream.Close();
+        }
+
+        private static async Task TryWriteTextAsync(HttpListenerResponse response, string text, string contentType, HttpStatusCode statusCode)
+        {
+            try
+            {
+                await WriteTextAsync(response, text, contentType, statusCode);
+            }
+            catch (Exception exception) when (IsResponseWriteException(exception))
+            {
+            }
+        }
+
+        private static bool IsResponseWriteException(Exception exception)
+        {
+            if (exception is ObjectDisposedException or HttpListenerException or IOException)
+            {
+                return true;
+            }
+
+            if (exception is InvalidOperationException invalidOperationException
+                && invalidOperationException.Message.Contains("response has been submitted", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return exception.InnerException is not null && IsResponseWriteException(exception.InnerException);
         }
 
         private static int GetAvailablePort()
@@ -374,7 +471,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
             string Query,
             int PageNumber,
             int? PageSize,
-            string? PagingCookie);
+            string? PagingCookie,
+            bool IncludeTranslatedQuery);
 
         private sealed record MetadataResponse(
             bool Success,
@@ -406,7 +504,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
             int? TotalRecordCount,
             int? TotalPageCount,
             IReadOnlyList<SearchColumnResponse> Columns,
-            IReadOnlyList<SearchRowResponse> Rows)
+            IReadOnlyList<SearchRowResponse> Rows,
+            string? TranslatedQuery)
         {
             public static SearchResponse Succeeded(
                 string entityLogicalName,
@@ -417,7 +516,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 int? totalRecordCount,
                 int? totalPageCount,
                 IReadOnlyList<SearchColumnResponse> columns,
-                IReadOnlyList<SearchRowResponse> rows)
+                IReadOnlyList<SearchRowResponse> rows,
+                string? translatedQuery)
             {
                 return new SearchResponse(
                     true,
@@ -430,7 +530,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     totalRecordCount,
                     totalPageCount,
                         columns,
-                    rows);
+                    rows,
+                    translatedQuery);
             }
 
             public static SearchResponse Failed(string error)
@@ -446,7 +547,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     null,
                     null,
                     [],
-                    []);
+                    [],
+                    null);
             }
         }
 
@@ -482,13 +584,53 @@ public sealed class OpenFastSearchCommand : IToolCommand
         var environment = context.GetRequiredActiveEnvironment();
         var connection = await context.GetOrCreateConnectionAsync(cancellationToken);
 
-        return await uiRunner.RunAsync(
-          context.Output,
-          connection,
-          operations,
-          environment.Name,
-          environment.GetUrl(),
-          pageSize,
-          cancellationToken);
+                try
+                {
+                        return await uiRunner.RunAsync(
+                            context.Output,
+                            connection,
+                            operations,
+                            environment.Name,
+                            environment.GetUrl(),
+                            pageSize,
+                            cancellationToken);
+                }
+                catch (Exception exception) when (
+                    (cancellationToken.IsCancellationRequested && IsCancellationShutdownException(exception))
+                    || IsUiCloseRaceException(exception))
+                {
+                        return 0;
+                }
     }
+
+            private static bool IsCancellationShutdownException(Exception exception)
+            {
+                if (exception is ObjectDisposedException)
+                {
+                    return true;
+                }
+
+                if (exception is IOException)
+                {
+                    return true;
+                }
+
+                if (exception.Message.Contains("ThreadPoolBoundHandle", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                return exception.InnerException is not null && IsCancellationShutdownException(exception.InnerException);
+            }
+
+            private static bool IsUiCloseRaceException(Exception exception)
+            {
+                if (exception is InvalidOperationException invalidOperationException
+                    && invalidOperationException.Message.Contains("response has been submitted", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                return exception.InnerException is not null && IsUiCloseRaceException(exception.InnerException);
+            }
 }

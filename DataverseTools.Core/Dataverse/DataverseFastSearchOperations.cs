@@ -1,3 +1,4 @@
+using Microsoft.Crm.Sdk.Messages;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
@@ -6,7 +7,7 @@ using System.Globalization;
 
 namespace DataverseTools.Core.Dataverse;
 
-public sealed class DataverseFastSearchOperations : IFastSearchOperations
+public sealed class DataverseFastSearchOperations : IFastSearchOperations, IFastSearchQueryTranslator
 {
     public Task<FastSearchPageResult> QueryPageAsync(
         ServiceClient connection,
@@ -20,7 +21,61 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
         {
             return QueryAggregatePageAsync(connection, query, pageNumber, pageSize, pagingCookie);
         }
+        var executionPlan = BuildNonAggregateExecutionPlan(query, pageNumber, pageSize, pagingCookie);
+        var expression = executionPlan.Expression;
+        var sourceToAlias = executionPlan.SourceToAlias;
 
+        var result = connection.RetrieveMultiple(expression);
+        var rows = result.Entities
+            .Select(entity => new FastSearchRow(entity.Id.ToString("D", CultureInfo.InvariantCulture), MapRowValues(entity, query, sourceToAlias)))
+            .ToArray();
+
+        int? totalRecordCount = result.TotalRecordCount >= 0 ? result.TotalRecordCount : null;
+        int? totalPageCount = totalRecordCount.HasValue
+            ? (int)Math.Ceiling(totalRecordCount.Value / (double)pageSize)
+            : null;
+
+        return Task.FromResult(new FastSearchPageResult(
+            pageNumber,
+            rows,
+            result.MoreRecords,
+            result.PagingCookie,
+            totalRecordCount,
+            totalPageCount));
+    }
+
+    public Task<string> TranslateQueryAsync(
+        ServiceClient connection,
+        FastSearchQuery query,
+        int pageNumber,
+        int pageSize,
+        string? pagingCookie,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (query.IsAggregateQuery)
+        {
+            var aggregateAliasByOutput = BuildAggregateAliasByOutput(query.SelectedColumns);
+            var aggregateFetchXml = BuildAggregateFetchXml(query, pageNumber, pageSize, pagingCookie, aggregateAliasByOutput);
+            return Task.FromResult(aggregateFetchXml);
+        }
+
+        var executionPlan = BuildNonAggregateExecutionPlan(query, pageNumber, pageSize, pagingCookie);
+        var response = (QueryExpressionToFetchXmlResponse)connection.Execute(new QueryExpressionToFetchXmlRequest
+        {
+            Query = executionPlan.Expression
+        });
+
+        return Task.FromResult(response.FetchXml ?? string.Empty);
+    }
+
+    private static NonAggregateExecutionPlan BuildNonAggregateExecutionPlan(
+        FastSearchQuery query,
+        int pageNumber,
+        int pageSize,
+        string? pagingCookie)
+    {
         var sourceToAlias = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [query.EntityLogicalName] = query.EntityLogicalName
@@ -29,6 +84,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
         {
             sourceToAlias[query.BaseAlias] = query.EntityLogicalName;
         }
+
         var linksByAlias = new Dictionary<string, LinkEntity>(StringComparer.OrdinalIgnoreCase);
 
         var baseSelectedColumns = query.SelectedColumns
@@ -135,23 +191,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             expression.AddOrder(orderBy.AttributeName, orderBy.Descending ? OrderType.Descending : OrderType.Ascending);
         }
 
-        var result = connection.RetrieveMultiple(expression);
-        var rows = result.Entities
-            .Select(entity => new FastSearchRow(entity.Id.ToString("D", CultureInfo.InvariantCulture), MapRowValues(entity, query, sourceToAlias)))
-            .ToArray();
-
-        int? totalRecordCount = result.TotalRecordCount >= 0 ? result.TotalRecordCount : null;
-        int? totalPageCount = totalRecordCount.HasValue
-            ? (int)Math.Ceiling(totalRecordCount.Value / (double)pageSize)
-            : null;
-
-        return Task.FromResult(new FastSearchPageResult(
-            pageNumber,
-            rows,
-            result.MoreRecords,
-            result.PagingCookie,
-            totalRecordCount,
-            totalPageCount));
+        return new NonAggregateExecutionPlan(expression, sourceToAlias);
     }
 
     private static Task<FastSearchPageResult> QueryAggregatePageAsync(
@@ -599,4 +639,8 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
 
         return FormatValue(attributeValue);
     }
+
+    private sealed record NonAggregateExecutionPlan(
+        QueryExpression Expression,
+        IReadOnlyDictionary<string, string> SourceToAlias);
 }
