@@ -7,11 +7,11 @@ namespace DataverseTools.Core.Dataverse;
 public static class FastSearchSqlParser
 {
     private static readonly Regex SelectFirstQueryRegex = new(
-        @"^\s*SELECT\s+(?<select>.+?)\s+FROM\s+(?<from>.+?)(?:\s+WHERE\s+(?<where>.+?))?(?:\s+ORDER\s+BY\s+(?<order>.+?))?\s*;?\s*$",
+        @"^\s*SELECT\s+(?<select>.+?)\s+FROM\s+(?<from>.+?)(?:\s+WHERE\s+(?<where>.+?))?(?:\s+GROUP\s+BY\s+(?<group>.+?))?(?:\s+ORDER\s+BY\s+(?<order>.+?))?\s*;?\s*$",
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
 
     private static readonly Regex FromFirstQueryRegex = new(
-        @"^\s*FROM\s+(?<from>.+?)\s+SELECT\s+(?<select>.+?)(?:\s+WHERE\s+(?<where>.+?))?(?:\s+ORDER\s+BY\s+(?<order>.+?))?\s*;?\s*$",
+        @"^\s*FROM\s+(?<from>.+?)\s+SELECT\s+(?<select>.+?)(?:\s+WHERE\s+(?<where>.+?))?(?:\s+GROUP\s+BY\s+(?<group>.+?))?(?:\s+ORDER\s+BY\s+(?<order>.+?))?\s*;?\s*$",
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
 
     private static readonly Regex JoinRegex = new(
@@ -24,6 +24,10 @@ public static class FastSearchSqlParser
 
     private static readonly Regex SelectColumnRegex = new(
         @"^(?<field>[A-Za-z0-9_\.]+)(?:\s+(?:AS\s+)?(?<alias>""[^""]+""|'[^']+'|[A-Za-z0-9_]+))?$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex AggregateSelectColumnRegex = new(
+        @"^(?<func>COUNT|SUM|AVG|MIN|MAX)\s*\(\s*(?<field>\*|[A-Za-z0-9_\.]+)\s*\)(?:\s+(?:AS\s+)?(?<alias>""[^""]+""|'[^']+'|[A-Za-z0-9_]+))?$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static bool TryParse(string? sql, out FastSearchQuery? query, out string? error)
@@ -40,13 +44,14 @@ public static class FastSearchSqlParser
         var match = TryMatchQuery(sql.Trim());
         if (!match.Success)
         {
-            error = "Invalid SQL-style query. Expected either: SELECT <columns> FROM <table> [WHERE ...] [ORDER BY ...] OR FROM <table> SELECT <columns> [WHERE ...] [ORDER BY ...]";
+            error = "Invalid SQL-style query. Expected either: SELECT <columns> FROM <table> [WHERE ...] [GROUP BY ...] [ORDER BY ...] OR FROM <table> SELECT <columns> [WHERE ...] [GROUP BY ...] [ORDER BY ...]";
             return false;
         }
 
         var selectClause = match.Groups["select"].Value.Trim();
         var fromClause = match.Groups["from"].Value.Trim();
         var whereClause = match.Groups["where"].Success ? match.Groups["where"].Value.Trim() : null;
+        var groupClause = match.Groups["group"].Success ? match.Groups["group"].Value.Trim() : null;
         var orderClause = match.Groups["order"].Success ? match.Groups["order"].Value.Trim() : null;
 
         if (!TryParseFromClause(fromClause, out var entityLogicalName, out var baseAlias, out var joins, out var knownSources, out error))
@@ -54,8 +59,19 @@ public static class FastSearchSqlParser
             return false;
         }
 
-        var selectedColumns = ParseColumns(selectClause, knownSources, out var selectAllColumns, out error);
+        var selectedColumns = ParseColumns(selectClause, knownSources, out var selectAllColumns, out var hasAggregateColumns, out error);
         if (error is not null)
+        {
+            return false;
+        }
+
+        var groupBy = ParseGroupBy(groupClause, knownSources, out error);
+        if (error is not null)
+        {
+            return false;
+        }
+
+        if (!ValidateAggregateProjection(selectedColumns, groupBy, hasAggregateColumns, out error))
         {
             return false;
         }
@@ -72,7 +88,7 @@ public static class FastSearchSqlParser
             return false;
         }
 
-        query = new FastSearchQuery(entityLogicalName, baseAlias, selectAllColumns, selectedColumns, conditions, orderBy, joins);
+        query = new FastSearchQuery(entityLogicalName, baseAlias, selectAllColumns, hasAggregateColumns, selectedColumns, groupBy, conditions, orderBy, joins);
         return true;
     }
 
@@ -235,10 +251,12 @@ public static class FastSearchSqlParser
         string selectClause,
         ISet<string> knownSources,
         out bool selectAllColumns,
+        out bool hasAggregateColumns,
         out string? error)
     {
         error = null;
         selectAllColumns = false;
+        hasAggregateColumns = false;
 
         if (string.Equals(selectClause, "*", StringComparison.Ordinal))
         {
@@ -260,16 +278,98 @@ public static class FastSearchSqlParser
         var columns = new List<FastSearchSelectedColumn>(columnTokens.Length);
         foreach (var token in columnTokens)
         {
-            if (!TryParseSelectColumn(token, knownSources, out var sourceEntity, out var attributeName, out var outputName))
+            if (!TryParseSelectColumn(token, knownSources, out var sourceEntity, out var attributeName, out var outputName, out var aggregateFunction))
             {
                 error = $"SELECT clause contains invalid column '{token}'.";
                 return [];
             }
 
-            columns.Add(new FastSearchSelectedColumn(outputName, attributeName, sourceEntity));
+            if (aggregateFunction != FastSearchAggregateFunction.None)
+            {
+                hasAggregateColumns = true;
+            }
+
+            columns.Add(new FastSearchSelectedColumn(outputName, attributeName, sourceEntity, aggregateFunction));
         }
 
         return columns;
+    }
+
+    private static IReadOnlyList<FastSearchGroupBy> ParseGroupBy(string? groupClause, ISet<string> knownSources, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(groupClause))
+        {
+            return [];
+        }
+
+        var tokens = groupClause
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(token => !string.IsNullOrWhiteSpace(token))
+            .ToArray();
+
+        if (tokens.Length == 0)
+        {
+            error = "GROUP BY clause must include at least one field.";
+            return [];
+        }
+
+        var result = new List<FastSearchGroupBy>(tokens.Length);
+        foreach (var token in tokens)
+        {
+            if (!TryParseFieldReference(token, knownSources, out var sourceEntity, out var attributeName))
+            {
+                error = $"Invalid GROUP BY field '{token}'.";
+                return [];
+            }
+
+            result.Add(new FastSearchGroupBy(sourceEntity, attributeName));
+        }
+
+        return result;
+    }
+
+    private static bool ValidateAggregateProjection(
+        IReadOnlyList<FastSearchSelectedColumn> selectedColumns,
+        IReadOnlyList<FastSearchGroupBy> groupBy,
+        bool hasAggregateColumns,
+        out string? error)
+    {
+        error = null;
+
+        if (!hasAggregateColumns)
+        {
+            if (groupBy.Count > 0)
+            {
+                error = "GROUP BY requires at least one aggregate function in SELECT (COUNT, SUM, AVG, MIN, MAX).";
+                return false;
+            }
+
+            return true;
+        }
+
+        var groupSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groupBy)
+        {
+            groupSet.Add($"{group.SourceEntity ?? string.Empty}.{group.AttributeName}");
+        }
+
+        foreach (var column in selectedColumns)
+        {
+            if (column.AggregateFunction != FastSearchAggregateFunction.None)
+            {
+                continue;
+            }
+
+            var key = $"{column.SourceEntity ?? string.Empty}.{column.AttributeName}";
+            if (!groupSet.Contains(key))
+            {
+                error = $"Non-aggregate SELECT column '{column.OutputName}' must be included in GROUP BY.";
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static IReadOnlyList<FastSearchCondition> ParseConditions(string? whereClause, ISet<string> knownSources, out string? error)
@@ -426,11 +526,56 @@ public static class FastSearchSqlParser
         ISet<string> knownSources,
         out string? sourceEntity,
         out string attributeName,
-        out string outputName)
+        out string outputName,
+        out FastSearchAggregateFunction aggregateFunction)
     {
         sourceEntity = null;
         attributeName = string.Empty;
         outputName = string.Empty;
+        aggregateFunction = FastSearchAggregateFunction.None;
+
+        var aggregateMatch = AggregateSelectColumnRegex.Match(token.Trim());
+        if (aggregateMatch.Success)
+        {
+            if (!TryMapAggregateFunction(aggregateMatch.Groups["func"].Value, out aggregateFunction))
+            {
+                return false;
+            }
+
+            var fieldToken = aggregateMatch.Groups["field"].Value.Trim();
+            if (string.Equals(fieldToken, "*", StringComparison.Ordinal))
+            {
+                if (aggregateFunction != FastSearchAggregateFunction.Count)
+                {
+                    return false;
+                }
+
+                attributeName = "*";
+            }
+            else if (!TryParseFieldReference(fieldToken, knownSources, out sourceEntity, out attributeName))
+            {
+                return false;
+            }
+
+            outputName = $"{aggregateFunction.ToString().ToUpperInvariant()}({fieldToken})";
+            if (aggregateMatch.Groups["alias"].Success)
+            {
+                var alias = aggregateMatch.Groups["alias"].Value.Trim();
+                if (IsSingleQuoted(alias) || IsDoubleQuoted(alias))
+                {
+                    alias = alias[1..^1];
+                }
+
+                if (string.IsNullOrWhiteSpace(alias))
+                {
+                    return false;
+                }
+
+                outputName = alias;
+            }
+
+            return true;
+        }
 
         var match = SelectColumnRegex.Match(token.Trim());
         if (!match.Success)
@@ -438,13 +583,13 @@ public static class FastSearchSqlParser
             return false;
         }
 
-        var fieldToken = match.Groups["field"].Value.Trim();
-        if (!TryParseFieldReference(fieldToken, knownSources, out sourceEntity, out attributeName))
+        var simpleFieldToken = match.Groups["field"].Value.Trim();
+        if (!TryParseFieldReference(simpleFieldToken, knownSources, out sourceEntity, out attributeName))
         {
             return false;
         }
 
-        outputName = fieldToken;
+        outputName = simpleFieldToken;
         if (match.Groups["alias"].Success)
         {
             var alias = match.Groups["alias"].Value.Trim();
@@ -462,6 +607,31 @@ public static class FastSearchSqlParser
         }
 
         return true;
+    }
+
+    private static bool TryMapAggregateFunction(string text, out FastSearchAggregateFunction aggregateFunction)
+    {
+        switch (text.Trim().ToUpperInvariant())
+        {
+            case "COUNT":
+                aggregateFunction = FastSearchAggregateFunction.Count;
+                return true;
+            case "SUM":
+                aggregateFunction = FastSearchAggregateFunction.Sum;
+                return true;
+            case "AVG":
+                aggregateFunction = FastSearchAggregateFunction.Avg;
+                return true;
+            case "MIN":
+                aggregateFunction = FastSearchAggregateFunction.Min;
+                return true;
+            case "MAX":
+                aggregateFunction = FastSearchAggregateFunction.Max;
+                return true;
+            default:
+                aggregateFunction = FastSearchAggregateFunction.None;
+                return false;
+        }
     }
 
     private static bool TryParseQualifiedReference(string token, out string source, out string attribute)

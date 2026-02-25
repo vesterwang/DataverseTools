@@ -1,6 +1,7 @@
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
+using System.Security;
 using System.Globalization;
 
 namespace DataverseTools.Core.Dataverse;
@@ -15,6 +16,11 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
         string? pagingCookie,
         CancellationToken cancellationToken)
     {
+        if (query.IsAggregateQuery)
+        {
+            return QueryAggregatePageAsync(connection, query, pageNumber, pageSize, pagingCookie);
+        }
+
         var sourceToAlias = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [query.EntityLogicalName] = query.EntityLogicalName
@@ -29,6 +35,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             .Where(column => string.IsNullOrWhiteSpace(column.SourceEntity)
                 || string.Equals(column.SourceEntity, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase)
                 || (!string.IsNullOrWhiteSpace(query.BaseAlias) && string.Equals(column.SourceEntity, query.BaseAlias, StringComparison.OrdinalIgnoreCase)))
+            .Where(column => column.AggregateFunction == FastSearchAggregateFunction.None)
             .Select(column => column.AttributeName)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -83,6 +90,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             var linkColumns = query.SelectedColumns
                 .Where(column => string.Equals(column.SourceEntity, join.Alias, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(column.SourceEntity, join.EntityLogicalName, StringComparison.OrdinalIgnoreCase))
+                .Where(column => column.AggregateFunction == FastSearchAggregateFunction.None)
                 .Select(column => column.AttributeName)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -144,6 +152,335 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             result.PagingCookie,
             totalRecordCount,
             totalPageCount));
+    }
+
+    private static Task<FastSearchPageResult> QueryAggregatePageAsync(
+        ServiceClient connection,
+        FastSearchQuery query,
+        int pageNumber,
+        int pageSize,
+        string? pagingCookie)
+    {
+        var aggregateAliasByOutput = BuildAggregateAliasByOutput(query.SelectedColumns);
+        var fetchXml = BuildAggregateFetchXml(query, pageNumber, pageSize, pagingCookie, aggregateAliasByOutput);
+        var result = connection.RetrieveMultiple(new FetchExpression(fetchXml));
+
+        var rows = result.Entities
+            .Select(entity => new FastSearchRow(Guid.Empty.ToString("D", CultureInfo.InvariantCulture), MapAggregateRowValues(entity, query.SelectedColumns, aggregateAliasByOutput)))
+            .ToArray();
+
+        return Task.FromResult(new FastSearchPageResult(
+            pageNumber,
+            rows,
+            result.MoreRecords,
+            result.PagingCookie,
+            null,
+            null));
+    }
+
+    private static string BuildAggregateFetchXml(
+        FastSearchQuery query,
+        int pageNumber,
+        int pageSize,
+        string? pagingCookie,
+        IReadOnlyDictionary<string, string> aggregateAliasByOutput)
+    {
+        var fetchAttributes = $"page='{pageNumber}' count='{pageSize}' aggregate='true'";
+        if (!string.IsNullOrWhiteSpace(pagingCookie))
+        {
+            fetchAttributes = $"{fetchAttributes} paging-cookie='{EscapeXmlAttribute(pagingCookie)}'";
+        }
+
+        var linkBySource = new Dictionary<string, FastSearchJoin>(StringComparer.OrdinalIgnoreCase);
+        foreach (var join in query.Joins)
+        {
+            linkBySource[join.Alias] = join;
+            linkBySource[join.EntityLogicalName] = join;
+        }
+
+        var groupedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var groupBy in query.GroupBy)
+        {
+            groupedSet.Add(BuildSourceAttributeKey(groupBy.SourceEntity, groupBy.AttributeName));
+        }
+
+        var rootConditions = query.Conditions
+            .Where(condition => string.IsNullOrWhiteSpace(condition.EntityName)
+                || string.Equals(condition.EntityName, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(query.BaseAlias) && string.Equals(condition.EntityName, query.BaseAlias, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+
+        var linkConditions = query.Conditions
+            .Where(condition => !rootConditions.Contains(condition))
+            .GroupBy(condition => condition.EntityName!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
+
+        var orderedBySource = query.OrderBy
+            .GroupBy(order => order.EntityName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
+
+        var rootSourceKeys = BuildRootSourceKeys(query);
+        var rootAttributes = query.SelectedColumns
+            .Where(column => BelongsToRoot(column.SourceEntity, rootSourceKeys))
+            .Select(column => BuildAggregateAttributeXml(column, groupedSet, query.EntityLogicalName, aggregateAliasByOutput[column.OutputName]))
+            .ToArray();
+
+        var rootOrders = query.OrderBy
+            .Where(order => string.IsNullOrWhiteSpace(order.EntityName)
+                || string.Equals(order.EntityName, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(query.BaseAlias) && string.Equals(order.EntityName, query.BaseAlias, StringComparison.OrdinalIgnoreCase)))
+            .Select(BuildOrderXml)
+            .ToArray();
+
+        var linkXml = BuildLinkEntitiesXml(query, query.EntityLogicalName, linkBySource, groupedSet, linkConditions, orderedBySource, aggregateAliasByOutput);
+
+        return $"<fetch {fetchAttributes}><entity name='{EscapeXmlAttribute(query.EntityLogicalName)}'>{string.Concat(rootAttributes)}{BuildFilterXml(rootConditions)}{string.Concat(rootOrders)}{linkXml}</entity></fetch>";
+    }
+
+    private static string BuildLinkEntitiesXml(
+        FastSearchQuery query,
+        string fromSource,
+        IReadOnlyDictionary<string, FastSearchJoin> joinsBySource,
+        ISet<string> groupedSet,
+        IReadOnlyDictionary<string, FastSearchCondition[]> linkConditions,
+        IReadOnlyDictionary<string, FastSearchOrderBy[]> orderedBySource,
+        IReadOnlyDictionary<string, string> aggregateAliasByOutput)
+    {
+        var children = query.Joins
+            .Where(join => string.Equals(join.FromEntity, fromSource, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (children.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+        foreach (var join in children)
+        {
+            var sourceKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                join.Alias,
+                join.EntityLogicalName
+            };
+
+            var selectedColumns = query.SelectedColumns
+                .Where(column => !string.IsNullOrWhiteSpace(column.SourceEntity) && sourceKeys.Contains(column.SourceEntity!))
+                .Select(column => BuildAggregateAttributeXml(column, groupedSet, query.EntityLogicalName, aggregateAliasByOutput[column.OutputName]))
+                .ToArray();
+
+            var conditions = linkConditions.TryGetValue(join.Alias, out var aliasConditions)
+                ? aliasConditions
+                : (linkConditions.TryGetValue(join.EntityLogicalName, out var entityConditions) ? entityConditions : []);
+
+            var orders = orderedBySource.TryGetValue(join.Alias, out var aliasOrders)
+                ? aliasOrders
+                : (orderedBySource.TryGetValue(join.EntityLogicalName, out var entityOrders) ? entityOrders : []);
+
+            var nested = BuildLinkEntitiesXml(query, join.Alias, joinsBySource, groupedSet, linkConditions, orderedBySource, aggregateAliasByOutput);
+
+            parts.Add($"<link-entity name='{EscapeXmlAttribute(join.EntityLogicalName)}' from='{EscapeXmlAttribute(join.ToAttribute)}' to='{EscapeXmlAttribute(join.FromAttribute)}' alias='{EscapeXmlAttribute(join.Alias)}' link-type='inner'>{string.Concat(selectedColumns)}{BuildFilterXml(conditions)}{string.Concat(orders.Select(BuildOrderXml))}{nested}</link-entity>");
+        }
+
+        return string.Concat(parts);
+    }
+
+    private static string BuildAggregateAttributeXml(
+        FastSearchSelectedColumn column,
+        ISet<string> groupedSet,
+        string baseEntityLogicalName,
+        string aggregateAlias)
+    {
+        var name = column.AttributeName == "*"
+            ? $"{baseEntityLogicalName}id"
+            : column.AttributeName;
+        var alias = EscapeXmlAttribute(aggregateAlias);
+        var escapedName = EscapeXmlAttribute(name);
+
+        if (column.AggregateFunction == FastSearchAggregateFunction.None)
+        {
+            var key = BuildSourceAttributeKey(column.SourceEntity, column.AttributeName);
+            if (!groupedSet.Contains(key))
+            {
+                return string.Empty;
+            }
+
+            return $"<attribute name='{escapedName}' alias='{alias}' groupby='true' />";
+        }
+
+        var aggregateName = column.AggregateFunction.ToString().ToLowerInvariant();
+        return $"<attribute name='{escapedName}' alias='{alias}' aggregate='{aggregateName}' />";
+    }
+
+    private static string BuildFilterXml(IEnumerable<FastSearchCondition> conditions)
+    {
+        var tokens = conditions.ToArray();
+        if (tokens.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var filters = tokens.Select(BuildConditionXml);
+        return $"<filter type='and'>{string.Concat(filters)}</filter>";
+    }
+
+    private static string BuildConditionXml(FastSearchCondition condition)
+    {
+        var op = MapFetchOperator(condition.Operator);
+        var attr = EscapeXmlAttribute(condition.AttributeName);
+        if (condition.Value is null)
+        {
+            return $"<condition attribute='{attr}' operator='{op}' />";
+        }
+
+        var value = EscapeXmlAttribute(FormatConditionValue(condition.Value));
+        return $"<condition attribute='{attr}' operator='{op}' value='{value}' />";
+    }
+
+    private static string BuildOrderXml(FastSearchOrderBy order)
+    {
+        var attribute = EscapeXmlAttribute(order.AttributeName);
+        var descending = order.Descending ? "true" : "false";
+        return $"<order attribute='{attribute}' descending='{descending}' />";
+    }
+
+    private static string MapFetchOperator(ConditionOperator conditionOperator)
+    {
+        return conditionOperator switch
+        {
+            ConditionOperator.Equal => "eq",
+            ConditionOperator.NotEqual => "ne",
+            ConditionOperator.GreaterThan => "gt",
+            ConditionOperator.GreaterEqual => "ge",
+            ConditionOperator.LessThan => "lt",
+            ConditionOperator.LessEqual => "le",
+            ConditionOperator.Like => "like",
+            ConditionOperator.Null => "null",
+            ConditionOperator.NotNull => "not-null",
+            _ => throw new InvalidOperationException($"Unsupported operator '{conditionOperator}' for aggregate query.")
+        };
+    }
+
+    private static string FormatConditionValue(object value)
+    {
+        return value switch
+        {
+            DateTime dateTime => dateTime.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture),
+            Guid guid => guid.ToString("D", CultureInfo.InvariantCulture),
+            bool boolValue => boolValue ? "1" : "0",
+            _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty
+        };
+    }
+
+    private static IReadOnlyDictionary<string, string> MapAggregateRowValues(
+        Entity entity,
+        IReadOnlyList<FastSearchSelectedColumn> selectedColumns,
+        IReadOnlyDictionary<string, string> aggregateAliasByOutput)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var column in selectedColumns)
+        {
+            var aggregateAlias = aggregateAliasByOutput[column.OutputName];
+            values[column.OutputName] = entity.Attributes.TryGetValue(aggregateAlias, out var attributeValue)
+                ? FormatValue(attributeValue)
+                : string.Empty;
+        }
+
+        return values;
+    }
+
+    private static HashSet<string> BuildRootSourceKeys(FastSearchQuery query)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            query.EntityLogicalName
+        };
+
+        if (!string.IsNullOrWhiteSpace(query.BaseAlias))
+        {
+            keys.Add(query.BaseAlias);
+        }
+
+        return keys;
+    }
+
+    private static bool BelongsToRoot(string? sourceEntity, ISet<string> rootSources)
+    {
+        if (string.IsNullOrWhiteSpace(sourceEntity))
+        {
+            return true;
+        }
+
+        return rootSources.Contains(sourceEntity);
+    }
+
+    private static string BuildSourceAttributeKey(string? sourceEntity, string attributeName)
+    {
+        return $"{sourceEntity ?? string.Empty}.{attributeName}";
+    }
+
+    private static string EscapeXmlAttribute(string value)
+    {
+        return SecurityElement.Escape(value) ?? string.Empty;
+    }
+
+    private static Dictionary<string, string> BuildAggregateAliasByOutput(IReadOnlyList<FastSearchSelectedColumn> selectedColumns)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var column in selectedColumns)
+        {
+            var alias = BuildSafeFetchAlias(column.OutputName);
+            var candidate = alias;
+            var suffix = 2;
+            while (!used.Add(candidate))
+            {
+                candidate = $"{alias}_{suffix}";
+                suffix++;
+            }
+
+            result[column.OutputName] = candidate;
+        }
+
+        return result;
+    }
+
+    private static string BuildSafeFetchAlias(string outputName)
+    {
+        if (string.IsNullOrWhiteSpace(outputName))
+        {
+            return "col";
+        }
+
+        var chars = outputName.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var character = chars[i];
+            var isValid = (character >= 'A' && character <= 'Z')
+                || (character >= 'a' && character <= 'z')
+                || (character >= '0' && character <= '9')
+                || character == '_';
+            chars[i] = isValid ? character : '_';
+        }
+
+        var normalized = new string(chars).Trim('_');
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            normalized = "col";
+        }
+
+        var first = normalized[0];
+        var firstValid = (first >= 'A' && first <= 'Z')
+            || (first >= 'a' && first <= 'z')
+            || first == '_';
+
+        if (!firstValid)
+        {
+            normalized = $"c_{normalized}";
+        }
+
+        return normalized;
     }
 
     private static LinkEntity FindLinkEntity(QueryExpression expression, IReadOnlyDictionary<string, string> sourceToAlias, string source)

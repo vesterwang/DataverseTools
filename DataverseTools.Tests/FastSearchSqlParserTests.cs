@@ -214,6 +214,51 @@ public class FastSearchSqlParserTests
     }
 
     [Fact]
+    public void TryParse_GroupByWithAggregate_Succeeds()
+    {
+        var sql = "FROM opportunity o INNER JOIN account a ON a.accountid = o.parentaccountid SELECT a.name AS \"Account Name\", SUM(o.estimatedvalue) AS \"Total\", COUNT(o.opportunityid) AS \"Count\" WHERE o.statecode = 0 GROUP BY a.name ORDER BY a.name ASC";
+
+        var success = FastSearchSqlParser.TryParse(sql, out var query, out var error);
+
+        Assert.True(success);
+        Assert.Null(error);
+        Assert.NotNull(query);
+        Assert.True(query!.IsAggregateQuery);
+        Assert.Single(query.GroupBy);
+        Assert.Equal("a", query.GroupBy[0].SourceEntity);
+        Assert.Equal("name", query.GroupBy[0].AttributeName);
+        Assert.Equal(FastSearchAggregateFunction.None, query.SelectedColumns[0].AggregateFunction);
+        Assert.Equal(FastSearchAggregateFunction.Sum, query.SelectedColumns[1].AggregateFunction);
+        Assert.Equal(FastSearchAggregateFunction.Count, query.SelectedColumns[2].AggregateFunction);
+    }
+
+    [Fact]
+    public void TryParse_GroupByWithoutAggregate_Fails()
+    {
+        var sql = "FROM account SELECT name GROUP BY name ORDER BY name ASC";
+
+        var success = FastSearchSqlParser.TryParse(sql, out var query, out var error);
+
+        Assert.False(success);
+        Assert.Null(query);
+        Assert.NotNull(error);
+        Assert.Contains("GROUP BY requires", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TryParse_AggregateWithNonGroupedColumn_Fails()
+    {
+        var sql = "FROM opportunity o SELECT o.name, SUM(o.estimatedvalue) AS \"Total\" GROUP BY o.parentaccountid";
+
+        var success = FastSearchSqlParser.TryParse(sql, out var query, out var error);
+
+        Assert.False(success);
+        Assert.Null(query);
+        Assert.NotNull(error);
+        Assert.Contains("must be included in GROUP BY", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void TryParse_InvalidSyntax_ReturnsClearError()
     {
         var sql = "CONTACT FROM SELECT";

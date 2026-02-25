@@ -229,10 +229,11 @@ Inside the UI, enter SQL-style queries such as:
 ```text
 SELECT name,createdon FROM account WHERE statecode = 0 ORDER BY createdon DESC
 SELECT contact.fullname, account.name FROM contact INNER JOIN account ON account.primarycontactid = contact.contactid WHERE account.statecode = 0 ORDER BY account.name ASC
+FROM opportunity o INNER JOIN account a ON a.accountid = o.parentaccountid SELECT a.name AS "Account Name", SUM(o.estimatedvalue) AS "Total Estimated Value", COUNT(o.opportunityid) AS "Opportunity Count" WHERE o.statecode = 0 GROUP BY a.name ORDER BY a.name ASC
 ```
 
 Then use the UI controls: `Search`, `Prev`, `Next`, `Jump to page`, sortable column headers, `Export CSV`, `New Query`, or `Close`.
-The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, and `ORDER BY` based on Dataverse metadata.
+The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`).
 
 ## Batch Jobs
 
