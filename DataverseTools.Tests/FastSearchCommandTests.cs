@@ -54,6 +54,45 @@ public class FastSearchCommandTests
         Assert.Contains("Command failed: ui failed", output.ToString());
     }
 
+    [Fact]
+    public async Task OpenFastSearch_Cancelled_DisposedHandleRace_ReturnsSuccess()
+    {
+        var output = new StringWriter();
+        var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        var uiRunner = new FakeFastSearchUiRunner
+        {
+            Handler = (_, _, _, _, _, _, _) => throw new ObjectDisposedException("System.Threading.ThreadPoolBoundHandle")
+        };
+
+        var command = new OpenFastSearchCommand(new FakeFastSearchOperations(), uiRunner);
+        var runtime = CreateRuntimeWithActiveEnvironment(output, command);
+
+        var exitCode = await runtime.ExecuteAsync("Open-FastSearch", cancellationTokenSource.Token);
+
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Command failed", output.ToString());
+    }
+
+    [Fact]
+    public async Task OpenFastSearch_UiClose_ResponseSubmittedRace_ReturnsSuccess()
+    {
+        var output = new StringWriter();
+        var uiRunner = new FakeFastSearchUiRunner
+        {
+            Handler = (_, _, _, _, _, _, _) => throw new InvalidOperationException("This operation cannot be performed after the response has been submitted.")
+        };
+
+        var command = new OpenFastSearchCommand(new FakeFastSearchOperations(), uiRunner);
+        var runtime = CreateRuntimeWithActiveEnvironment(output, command);
+
+        var exitCode = await runtime.ExecuteAsync("Open-FastSearch", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Command failed", output.ToString());
+    }
+
     private static CommandRuntime CreateRuntimeWithActiveEnvironment(TextWriter output, IToolCommand command)
     {
         var configuration = new ToolsConfiguration
