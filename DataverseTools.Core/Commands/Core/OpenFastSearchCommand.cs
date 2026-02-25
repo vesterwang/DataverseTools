@@ -1,4 +1,5 @@
 using DataverseTools.Core.Dataverse;
+using DataverseTools.Core.Commands.Templates;
 using DataverseTools.Core.Runtime;
 using DataverseTools.Core.Abstractions;
 using Microsoft.PowerPlatform.Dataverse.Client;
@@ -8,7 +9,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
@@ -50,9 +50,6 @@ public sealed class OpenFastSearchCommand : IToolCommand
 
     private sealed class BrowserFastSearchUiRunner(IUrlLauncher launcher) : IFastSearchUiRunner
     {
-      private const string TemplateResourceName = "DataverseTools.Core.Commands.Core.Templates.FastSearchTemplate.html";
-      private static readonly Lazy<string> Template = new(LoadTemplate);
-
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
@@ -136,6 +133,20 @@ public sealed class OpenFastSearchCommand : IToolCommand
             {
                 var html = BuildHtml(defaultPageSize, environmentName, environmentUrl);
                 await TryWriteTextAsync(context.Response, html, "text/html; charset=utf-8", HttpStatusCode.OK);
+                return false;
+            }
+
+            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                && path.Equals("/SharedStyles.css", StringComparison.OrdinalIgnoreCase))
+            {
+                await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetSharedStyles(), "text/css; charset=utf-8", HttpStatusCode.OK);
+                return false;
+            }
+
+            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                && path.Equals("/SharedScripts.js", StringComparison.OrdinalIgnoreCase))
+            {
+                await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetSharedScripts(), "application/javascript; charset=utf-8", HttpStatusCode.OK);
                 return false;
             }
 
@@ -379,23 +390,10 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 ? $"Environment: <strong>{encodedEnvironmentName}</strong> | URL: <em>&lt;url unavailable&gt;</em>"
                 : $"Environment: <strong>{encodedEnvironmentName}</strong> | URL: <a href=\"{encodedEnvironmentUrl}\" target=\"_blank\" rel=\"noopener\">{encodedEnvironmentUrl}</a>";
 
-            return Template.Value
+            return HtmlTemplateRenderer.Render("FastSearchTemplate.html")
                 .Replace("{{ENVIRONMENT_INFO_HTML}}", environmentInfoHtml, StringComparison.Ordinal)
                 .Replace("__DEFAULT_PAGE_SIZE__", defaultPageSize.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                 .Replace("__ENVIRONMENT_URL_JSON__", JsonSerializer.Serialize(environmentUrl ?? string.Empty), StringComparison.Ordinal);
-        }
-
-        private static string LoadTemplate()
-        {
-            var assembly = Assembly.GetExecutingAssembly();
-            using var stream = assembly.GetManifestResourceStream(TemplateResourceName);
-            if (stream is null)
-            {
-                throw new InvalidOperationException($"Embedded HTML template '{TemplateResourceName}' was not found.");
-            }
-
-            using var reader = new StreamReader(stream);
-            return reader.ReadToEnd();
         }
 
         private sealed class MetadataCache

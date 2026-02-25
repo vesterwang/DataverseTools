@@ -12,10 +12,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Commands\Core\Templates\FastSearchTemplate.html" />
-    <EmbeddedResource Include="Commands\Core\Templates\MetadataExplorerTemplate.html" />
-    <EmbeddedResource Include="Commands\Solution\Templates\ComponentIndexTemplate.html" />
-    <EmbeddedResource Include="Commands\Solution\Templates\ErDiagramTemplate.html" />
+    <EmbeddedResource Include="Commands\Templates\*.html" />
+    <EmbeddedResource Include="Commands\Templates\*.css" />
+    <EmbeddedResource Include="Commands\Templates\*.js" />
   </ItemGroup>
 
 </Project>

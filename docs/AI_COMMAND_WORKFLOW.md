@@ -30,6 +30,15 @@ Requirements:
 - [ ] Tests added and passing
 - [ ] README updated
 
+## HTML template workflow
+
+Use this when adding or updating browser-based command UIs.
+
+- Keep all HTML templates under `DataverseTools.Core/Commands/Templates`.
+- Reuse shared assets by referencing relative files in templates: `<link rel="stylesheet" href="./SharedStyles.css" />` and `<script src="./SharedScripts.js"></script>`.
+- Load templates via `HtmlTemplateRenderer.Render("<TemplateName>.html")` instead of reading embedded resources directly from each command.
+- Keep command-specific styles and logic in the template file, but prefer shared tokens/components before adding duplicate CSS/JS.
+
 ## Example prompt
 
 ```text
