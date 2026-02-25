@@ -37,6 +37,18 @@
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "stopAtEntry": false
+    },
+    {
+      "name": "DataverseTools.Tests (Debug)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/DataverseTools.Tests/DataverseTools.Tests.csproj"
+    },
+    {
+      "name": "DataverseTools.Plugin.Tests (Debug)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/DataverseTools.Plugin.Tests/DataverseTools.Plugin.Tests.csproj"
     }
   ],
   "inputs": [

@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dataverse Fast Search</title>
+  <style>
+    body { font-family: Segoe UI, Arial, sans-serif; margin: 16px; color: #1f2937; }
+    h1 { margin: 0 0 12px; font-size: 20px; }
+    #environmentInfo { margin-bottom: 10px; font-size: 13px; }
+    textarea { width: 100%; height: 90px; font-family: Consolas, monospace; font-size: 13px; }
+    #queryEditor { width: 100%; height: 190px; border: 1px solid #d1d5db; margin-top: 6px; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    input[type=number] { width: 90px; }
+    button { padding: 6px 10px; }
+    #paginationContainer { margin-top: 8px; }
+    #meta { margin-top: 8px; font-size: 12px; color: #4b5563; }
+    #error { margin-top: 10px; color: #b91c1c; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { border: 1px solid #d1d5db; padding: 6px; text-align: left; vertical-align: top; }
+    th { background: #f3f4f6; cursor: pointer; user-select: none; }
+    th.link-col, td.link-col { width: 36px; text-align: center; }
+    th.link-col { cursor: default; }
+    a.row-link { text-decoration: none; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Dataverse Fast Search</h1>
+  <div id="environmentInfo">{{ENVIRONMENT_INFO_HTML}}</div>
+  <div id="queryEditor"></div>
+  <textarea id="query" placeholder="FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC" style="display:none"></textarea>
+  <div class="row">
+    <label for="pageSize">Page size</label>
+    <input id="pageSize" type="number" min="1" max="500" value="__DEFAULT_PAGE_SIZE__" />
+    <button id="searchBtn">Search</button>
+    <button id="newBtn">New Query</button>
+    <button id="exportBtn">Export CSV</button>
+    <button id="closeBtn">Close</button>
+  </div>
+  <div id="error"></div>
+  <table id="resultsTable"></table>
+  <div id="paginationContainer" style="display:none">
+    <div class="row">
+      <button id="prevBtn">Prev</button>
+      <button id="nextBtn">Next</button>
+      <label for="jumpPage">Jump to page</label>
+      <input id="jumpPage" type="number" min="1" />
+      <button id="jumpBtn">Go</button>
+    </div>
+    <div id="meta"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
+  <script>
+    let monacoEditor = null;
+    let shutdownRequested = false;
+    const environmentUrl = __ENVIRONMENT_URL_JSON__;
+
+    const state = {
+      query: '',
+      pageSize: __DEFAULT_PAGE_SIZE__,
+      pages: [],
+      currentIndex: -1,
+      entity: '',
+      sortColumn: null,
+      sortDirection: 'asc',
+      knownTables: new Set(),
+      knownFieldsByTable: {}
+    };
+
+    initializeQueryEditor();
+
+    function initializeQueryEditor() {
+      const fallbackTextarea = document.getElementById('query');
+      const defaultQuery = 'FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC';
+      fallbackTextarea.value = defaultQuery;
+
+      if (typeof require === 'undefined' || typeof window.require === 'undefined') {
+        fallbackTextarea.style.display = 'block';
+        return;
+      }
+
+      window.require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs' } });
+      window.require(['vs/editor/editor.main'], () => {
+        monacoEditor = monaco.editor.create(document.getElementById('queryEditor'), {
+          value: defaultQuery,
+          language: 'sql',
+          minimap: { enabled: false },
+          wordWrap: 'on',
+          automaticLayout: true,
+          fontSize: 13,
+          scrollBeyondLastLine: false
+        });
+
+        monaco.languages.registerCompletionItemProvider('sql', {
+          triggerCharacters: [' ', '.', ','],
+          provideCompletionItems: (model, position) => {
+            const textUntilPosition = model.getValueInRange({
+              startLineNumber: 1,
+              startColumn: 1,
+              endLineNumber: position.lineNumber,
+              endColumn: position.column
+            });
+
+            const keywordSuggestions = [
+              'FROM', 'SELECT', 'WHERE', 'ORDER BY', 'ASC', 'DESC', 'AND', 'OR', 'LIKE', 'NULL'
+            ].map(keyword => ({
+              label: keyword,
+              kind: monaco.languages.CompletionItemKind.Keyword,
+              insertText: keyword
+            }));
+
+            const activeTable = detectActiveTable(textUntilPosition);
+            const tableSuggestions = Array.from(state.knownTables)
+              .sort((a, b) => a.localeCompare(b))
+              .map(table => ({
+                label: table,
+                kind: monaco.languages.CompletionItemKind.Class,
+                insertText: table
+              }));
+
+            const fieldSuggestions = activeTable && state.knownFieldsByTable[activeTable]
+              ? Array.from(state.knownFieldsByTable[activeTable])
+                  .sort((a, b) => a.localeCompare(b))
+                  .map(field => ({
+                    label: field,
+                    kind: monaco.languages.CompletionItemKind.Field,
+                    insertText: field
+                  }))
+              : [];
+
+            const context = detectCompletionContext(textUntilPosition);
+            let suggestions = keywordSuggestions;
+            if (context === 'from') {
+              suggestions = [...tableSuggestions, ...keywordSuggestions];
+            } else if (context === 'select' || context === 'where' || context === 'order') {
+              suggestions = [...fieldSuggestions, ...keywordSuggestions, ...tableSuggestions];
+            }
+
+            return { suggestions };
+          }
+        });
+      }, () => {
+        fallbackTextarea.style.display = 'block';
+      });
+    }
+
+    function getQueryText() {
+      if (monacoEditor) {
+        return monacoEditor.getValue();
+      }
+
+      return document.getElementById('query').value;
+    }
+
+    function setQueryText(value) {
+      if (monacoEditor) {
+        monacoEditor.setValue(value);
+        return;
+      }
+
+      document.getElementById('query').value = value;
+    }
+
+    function detectActiveTable(text) {
+      const fromFirst = text.match(/\bFROM\s+([A-Za-z0-9_]+)/i);
+      if (fromFirst && fromFirst[1]) {
+        return fromFirst[1].toLowerCase();
+      }
+
+      const selectFirst = text.match(/\bSELECT\b[\s\S]*?\bFROM\s+([A-Za-z0-9_]+)/i);
+      if (selectFirst && selectFirst[1]) {
+        return selectFirst[1].toLowerCase();
+      }
+
+      return null;
+    }
+
+    function detectCompletionContext(text) {
+      const normalized = text.toUpperCase();
+      if (/\bFROM\s+[A-Z0-9_]*$/i.test(normalized)) {
+        return 'from';
+      }
+
+      const tail = normalized.slice(-100);
+      if (tail.includes('SELECT')) {
+        return 'select';
+      }
+
+      if (tail.includes('WHERE')) {
+        return 'where';
+      }
+
+      if (tail.includes('ORDER BY')) {
+        return 'order';
+      }
+
+      return 'general';
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', async () => {
+      clearError();
+      const query = getQueryText().trim();
+      const pageSize = parseInt(document.getElementById('pageSize').value, 10);
+      if (!query) {
+        setError('Query is required.');
+        return;
+      }
+
+      state.query = query;
+      state.pageSize = Number.isFinite(pageSize) ? pageSize : __DEFAULT_PAGE_SIZE__;
+      state.pages = [];
+      state.currentIndex = -1;
+      state.sortColumn = null;
+      state.sortDirection = 'asc';
+
+      const page = await fetchPage(1, null);
+      if (!page) return;
+      state.pages.push(page);
+      state.currentIndex = 0;
+      renderCurrent();
+    });
+
+    document.getElementById('newBtn').addEventListener('click', () => {
+      state.pages = [];
+      state.currentIndex = -1;
+      state.entity = '';
+      clearError();
+      setQueryText('');
+      document.getElementById('meta').textContent = '';
+      document.getElementById('jumpPage').value = '';
+      document.getElementById('resultsTable').innerHTML = '';
+      document.getElementById('paginationContainer').style.display = 'none';
+    });
+
+    document.getElementById('prevBtn').addEventListener('click', () => {
+      if (state.currentIndex <= 0) return;
+      state.currentIndex--;
+      renderCurrent();
+    });
+
+    document.getElementById('nextBtn').addEventListener('click', async () => {
+      if (state.currentIndex < 0) return;
+      clearError();
+      const current = state.pages[state.currentIndex];
+      if (state.currentIndex < state.pages.length - 1) {
+        state.currentIndex++;
+        renderCurrent();
+        return;
+      }
+
+      if (!current.moreRecords) {
+        return;
+      }
+
+      const nextPage = await fetchPage(current.pageNumber + 1, current.nextPagingCookie || null);
+      if (!nextPage) return;
+      state.pages.push(nextPage);
+      state.currentIndex++;
+      renderCurrent();
+    });
+
+    document.getElementById('jumpBtn').addEventListener('click', async () => {
+      if (state.currentIndex < 0 || state.pages.length === 0) return;
+      clearError();
+      const jumpValue = parseInt(document.getElementById('jumpPage').value, 10);
+      if (!Number.isFinite(jumpValue) || jumpValue < 1) {
+        setError('Enter a valid page number (>= 1).');
+        return;
+      }
+
+      await jumpToPage(jumpValue);
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', async () => {
+      if (state.currentIndex < 0 || state.pages.length === 0) {
+        setError('No search result to export.');
+        return;
+      }
+
+      clearError();
+
+      const loadedAll = await ensureAllPagesLoaded();
+      if (!loadedAll) {
+        return;
+      }
+
+      const allRows = state.pages.flatMap(page => page.rows || []);
+      const rows = getSortedRows(allRows);
+      if (!rows || rows.length === 0) {
+        setError('No search result to export.');
+        return;
+      }
+
+      const columns = Object.keys(rows[0].values || {});
+      const csvLines = [columns.map(escapeCsv).join(',')];
+      rows.forEach(row => {
+        csvLines.push(columns.map(column => escapeCsv((row.values || {})[column] ?? '')).join(','));
+      });
+
+      const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      link.href = url;
+      link.download = `fastsearch-${state.entity || 'result'}-all-${timestamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('closeBtn').addEventListener('click', async () => {
+      await requestShutdown(false);
+      window.close();
+    });
+
+    window.addEventListener('beforeunload', () => {
+      requestShutdown(true);
+    });
+
+    async function fetchPage(pageNumber, pagingCookie) {
+      const payload = {
+        query: state.query,
+        pageNumber,
+        pageSize: state.pageSize,
+        pagingCookie
+      };
+
+      const response = await fetch('/api/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!data.success) {
+        setError(data.error || 'Search failed.');
+        return null;
+      }
+
+      state.entity = data.entityLogicalName || '';
+      if (state.entity) {
+        const normalizedTable = state.entity.toLowerCase();
+        state.knownTables.add(normalizedTable);
+        state.knownFieldsByTable[normalizedTable] = state.knownFieldsByTable[normalizedTable] || new Set();
+        if (data.rows && data.rows.length > 0) {
+          Object.keys(data.rows[0].values || {}).forEach(column => state.knownFieldsByTable[normalizedTable].add(column));
+        }
+      }
+
+      return data;
+    }
+
+    function renderCurrent() {
+      const paginationContainer = document.getElementById('paginationContainer');
+      const page = state.pages[state.currentIndex];
+      if (!page || !page.rows) {
+        paginationContainer.style.display = 'none';
+        return;
+      }
+
+      const rows = getSortedRows(page.rows);
+
+      const start = ((page.pageNumber - 1) * state.pageSize) + 1;
+      const end = start + rows.length - 1;
+
+      const totalPagesText = page.totalPageCount && page.totalPageCount > 0
+        ? `${page.totalPageCount}`
+        : (page.moreRecords ? `${state.pages.length}+` : `${Math.max(state.pages.length, page.pageNumber)}`);
+
+      const totalRecordsText = Number.isInteger(page.totalRecordCount) && page.totalRecordCount >= 0
+        ? `${page.totalRecordCount}`
+        : (page.moreRecords ? 'Unknown' : `${state.pages.reduce((sum, current) => sum + (current.rows?.length || 0), 0)}`);
+
+      document.getElementById('meta').textContent =
+        `Entity: ${state.entity} | Current page: ${page.pageNumber} | Total pages: ${totalPagesText} | Records on page: ${rows.length ? `${start}-${end}` : '0'} | Total records: ${totalRecordsText} | More records: ${page.moreRecords ? 'yes' : 'no'}`;
+
+      const table = document.getElementById('resultsTable');
+      table.innerHTML = '';
+
+      if (!rows || rows.length === 0) {
+        paginationContainer.style.display = 'none';
+        return;
+      }
+
+      paginationContainer.style.display = 'block';
+
+      const columns = Object.keys(rows[0].values || {});
+
+      const thead = document.createElement('thead');
+      const headerRow = document.createElement('tr');
+      const linkHeader = document.createElement('th');
+      linkHeader.className = 'link-col';
+      linkHeader.textContent = '';
+      headerRow.appendChild(linkHeader);
+      columns.forEach(column => {
+        const th = document.createElement('th');
+        const isActiveSort = state.sortColumn === column;
+        const sortIndicator = isActiveSort ? (state.sortDirection === 'asc' ? ' ▲' : ' ▼') : '';
+        th.textContent = `${column}${sortIndicator}`;
+        th.addEventListener('click', () => {
+          if (state.sortColumn === column) {
+            state.sortDirection = state.sortDirection === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortColumn = column;
+            state.sortDirection = 'asc';
+          }
+
+          renderCurrent();
+        });
+        headerRow.appendChild(th);
+      });
+      thead.appendChild(headerRow);
+
+      const tbody = document.createElement('tbody');
+      rows.forEach(row => {
+        const tr = document.createElement('tr');
+        const linkCell = document.createElement('td');
+        linkCell.className = 'link-col';
+        const recordUrl = getRecordUrl(row.recordId);
+        if (recordUrl) {
+          const anchor = document.createElement('a');
+          anchor.className = 'row-link';
+          anchor.href = recordUrl;
+          anchor.target = '_blank';
+          anchor.rel = 'noopener noreferrer';
+          anchor.title = 'Open record';
+          anchor.textContent = '🔗';
+          linkCell.appendChild(anchor);
+        }
+        tr.appendChild(linkCell);
+        columns.forEach(column => {
+          const td = document.createElement('td');
+          td.textContent = (row.values || {})[column] ?? '';
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+
+      table.appendChild(thead);
+      table.appendChild(tbody);
+    }
+
+    function setError(message) {
+      document.getElementById('error').textContent = message || '';
+    }
+
+    function clearError() {
+      setError('');
+    }
+
+    async function jumpToPage(targetPageNumber) {
+      if (targetPageNumber <= state.pages.length) {
+        state.currentIndex = targetPageNumber - 1;
+        renderCurrent();
+        return;
+      }
+
+      let current = state.pages[state.pages.length - 1];
+      while (state.pages.length < targetPageNumber) {
+        if (!current.moreRecords) {
+          setError(`Page ${targetPageNumber} is not available.`);
+          return;
+        }
+
+        const nextPage = await fetchPage(current.pageNumber + 1, current.nextPagingCookie || null);
+        if (!nextPage) {
+          return;
+        }
+
+        state.pages.push(nextPage);
+        current = nextPage;
+      }
+
+      state.currentIndex = targetPageNumber - 1;
+      renderCurrent();
+    }
+
+    function getSortedRows(rows) {
+      if (!rows || rows.length === 0) {
+        return [];
+      }
+
+      if (!state.sortColumn) {
+        return rows;
+      }
+
+      const directionMultiplier = state.sortDirection === 'desc' ? -1 : 1;
+      return [...rows].sort((a, b) => {
+        const left = ((a.values || {})[state.sortColumn] ?? '').toString();
+        const right = ((b.values || {})[state.sortColumn] ?? '').toString();
+        return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }) * directionMultiplier;
+      });
+    }
+
+    function getRecordUrl(recordId) {
+      if (!environmentUrl || !state.entity || !recordId) {
+        return '';
+      }
+
+      const baseUrl = environmentUrl.endsWith('/') ? environmentUrl.slice(0, -1) : environmentUrl;
+      return `${baseUrl}/main.aspx?etn=${encodeURIComponent(state.entity)}&pagetype=entityrecord&id=${encodeURIComponent(recordId)}`;
+    }
+
+    function escapeCsv(value) {
+      const text = (value ?? '').toString();
+      if (text.includes('"') || text.includes(',') || text.includes('\n') || text.includes('\r')) {
+        return `"${text.replace(/"/g, '""')}"`;
+      }
+
+      return text;
+    }
+
+    async function ensureAllPagesLoaded() {
+      if (state.pages.length === 0) {
+        return false;
+      }
+
+      let current = state.pages[state.pages.length - 1];
+      while (current.moreRecords) {
+        const nextPage = await fetchPage(current.pageNumber + 1, current.nextPagingCookie || null);
+        if (!nextPage) {
+          setError('Unable to fetch all pages for export.');
+          return false;
+        }
+
+        state.pages.push(nextPage);
+        current = nextPage;
+      }
+
+      return true;
+    }
+
+    async function requestShutdown(preferBeacon) {
+      if (shutdownRequested) {
+        return;
+      }
+
+      shutdownRequested = true;
+
+      if (preferBeacon && navigator.sendBeacon) {
+        const payload = new Blob(['{}'], { type: 'application/json' });
+        navigator.sendBeacon('/api/shutdown', payload);
+        return;
+      }
+
+      try {
+        await fetch('/api/shutdown', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+          keepalive: true
+        });
+      } catch {
+      }
+    }
+  </script>
+</body>
+</html>

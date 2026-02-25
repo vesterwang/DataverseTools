@@ -199,6 +199,7 @@ When the command catalog grows, use these management commands:
 - `List-Command` - lists active and disabled commands.
 - `Query-Command -Name <text>` - searches active/disabled commands by keyword.
 - `Delete-Command -Name <Verb-Noun>` - disables a command and removes it from active command list.
+- `Open-FastSearch` - opens an interactive fast-search UI where admins can enter SQL-style queries and browse paginated results.
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
@@ -206,6 +207,30 @@ Command typo handling:
 
 - if one close command name is found, DataverseTools auto-routes to that command
 - if multiple close matches exist, DataverseTools prints suggestions (Git-style) so you can choose the intended command
+
+## Fast Search
+
+Use `Open-FastSearch` for interactive ad-hoc query exploration with a Windows UI (opened in your default browser), SQL-style input, and pagination.
+
+Usage:
+
+```text
+Open-FastSearch
+```
+
+Example:
+
+```text
+Open-FastSearch
+```
+
+Inside the UI, enter SQL-style queries such as:
+
+```text
+SELECT name,createdon FROM account WHERE statecode = 0 ORDER BY createdon DESC
+```
+
+Then use the UI controls: `Search`, `Prev`, `Next`, `Jump to page`, sortable column headers, `Export CSV`, `New Query`, or `Close`.
 
 ## Batch Jobs
 

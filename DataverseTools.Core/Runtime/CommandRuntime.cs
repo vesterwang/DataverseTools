@@ -23,6 +23,11 @@ public sealed class CommandRuntime : IAsyncDisposable
         "Remove-Task"
     };
 
+    private static readonly HashSet<string> NoProgressIndicatorCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Open-FastSearch"
+    };
+
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
     private readonly CommandContext context;
     private readonly HashSet<string> disabledCommands;
@@ -143,6 +148,12 @@ public sealed class CommandRuntime : IAsyncDisposable
             }
 
             await WriteTargetEnvironmentAsync(resolvedCommandName);
+
+            if (NoProgressIndicatorCommands.Contains(resolvedCommandName))
+            {
+                return await command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken);
+            }
+
             return await ExecuteWithProgressIndicatorAsync(
                 resolvedCommandName,
                 () => command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken),
