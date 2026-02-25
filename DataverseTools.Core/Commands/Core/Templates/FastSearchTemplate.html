@@ -35,6 +35,13 @@
 <body>
   <h1>Dataverse Fast Search</h1>
   <div id="environmentInfo">{{ENVIRONMENT_INFO_HTML}}</div>
+  <div class="row">
+    <label for="exampleQuerySelect">Example query</label>
+    <select id="exampleQuerySelect">
+      <option value="">Select an example...</option>
+    </select>
+    <button id="insertExampleBtn" type="button">Insert Example</button>
+  </div>
   <div id="queryEditor"></div>
   <textarea id="query" placeholder="FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC" style="display:none"></textarea>
   <div class="row">
@@ -68,6 +75,38 @@
     let shutdownRequested = false;
     const environmentUrl = __ENVIRONMENT_URL_JSON__;
     let busyCount = 0;
+    const exampleQueries = [
+      {
+        name: 'Contacts (basic list)',
+        query: `FROM contact
+SELECT fullname AS "Full Name", emailaddress1 AS "Email"
+ORDER BY fullname ASC`
+      },
+      {
+        name: 'Contacts with account name (JOIN)',
+        query: `FROM contact c
+INNER JOIN account a ON a.primarycontactid = c.contactid
+SELECT c.fullname AS "Full Name", c.emailaddress1 AS "Email", a.name AS "Account Name"
+WHERE a.statecode = 0
+ORDER BY a.name ASC`
+      },
+      {
+        name: 'Accounts and owner (JOIN)',
+        query: `FROM account a
+INNER JOIN systemuser u ON u.systemuserid = a.ownerid
+SELECT a.name AS "Account", u.fullname AS "Owner"
+WHERE a.statecode = 0
+ORDER BY a.name ASC`
+      },
+      {
+        name: 'Open opportunities by account (JOIN)',
+        query: `FROM opportunity o
+INNER JOIN account a ON a.accountid = o.parentaccountid
+SELECT o.name AS "Opportunity", a.name AS "Account", o.estimatedvalue AS "Estimated Value"
+WHERE o.statecode = 0
+ORDER BY o.name ASC`
+      }
+    ];
 
     const state = {
       query: '',
@@ -75,6 +114,7 @@
       pages: [],
       currentIndex: -1,
       entity: '',
+      columns: [],
       sortColumn: null,
       sortDirection: 'asc',
       knownTables: new Set(),
@@ -83,6 +123,51 @@
 
     initializeMetadata();
     initializeQueryEditor();
+    initializeExampleQueries();
+
+    function initializeExampleQueries() {
+      const select = document.getElementById('exampleQuerySelect');
+      const insertButton = document.getElementById('insertExampleBtn');
+      if (!select || !insertButton) {
+        return;
+      }
+
+      exampleQueries.forEach((example, index) => {
+        const option = document.createElement('option');
+        option.value = `${index}`;
+        option.textContent = example.name;
+        select.appendChild(option);
+      });
+
+      insertButton.disabled = true;
+
+      select.addEventListener('change', () => {
+        insertButton.disabled = !select.value;
+      });
+
+      insertButton.addEventListener('click', () => {
+        const selected = getSelectedExampleQuery();
+        if (!selected) {
+          return;
+        }
+
+        setQueryText(selected.query);
+      });
+    }
+
+    function getSelectedExampleQuery() {
+      const select = document.getElementById('exampleQuerySelect');
+      if (!select || !select.value) {
+        return null;
+      }
+
+      const index = Number.parseInt(select.value, 10);
+      if (!Number.isInteger(index) || index < 0 || index >= exampleQueries.length) {
+        return null;
+      }
+
+      return exampleQueries[index];
+    }
 
     async function initializeMetadata() {
       try {
@@ -333,6 +418,7 @@
         state.pageSize = Number.isFinite(pageSize) ? pageSize : __DEFAULT_PAGE_SIZE__;
         state.pages = [];
         state.currentIndex = -1;
+        state.columns = [];
         state.sortColumn = null;
         state.sortDirection = 'asc';
 
@@ -348,6 +434,7 @@
       state.pages = [];
       state.currentIndex = -1;
       state.entity = '';
+      state.columns = [];
       clearError();
       setQueryText('');
       document.getElementById('meta').textContent = '';
@@ -416,7 +503,7 @@
           return;
         }
 
-        const columns = Object.keys(rows[0].values || {});
+        const columns = getColumnsForRows(rows);
         const csvLines = [columns.map(escapeCsv).join(',')];
         rows.forEach(row => {
           csvLines.push(columns.map(column => escapeCsv((row.values || {})[column] ?? '')).join(','));
@@ -464,6 +551,7 @@
       }
 
       state.entity = data.entityLogicalName || '';
+      state.columns = Array.isArray(data.columns) ? data.columns : [];
       if (state.entity) {
         const normalizedTable = state.entity.toLowerCase();
         state.knownTables.add(normalizedTable);
@@ -507,7 +595,7 @@
 
       paginationContainer.style.display = 'block';
 
-      const columns = Object.keys(rows[0].values || {});
+      const columns = getColumnsForRows(rows);
 
       const thead = document.createElement('thead');
       const headerRow = document.createElement('tr');
@@ -647,6 +735,20 @@
         const right = ((b.values || {})[state.sortColumn] ?? '').toString();
         return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }) * directionMultiplier;
       });
+    }
+
+    function getColumnsForRows(rows) {
+      if (Array.isArray(state.columns) && state.columns.length > 0) {
+        return state.columns
+          .map(column => column && column.name ? column.name : null)
+          .filter(name => !!name);
+      }
+
+      if (!rows || rows.length === 0) {
+        return [];
+      }
+
+      return Object.keys(rows[0].values || {});
     }
 
     function getRecordUrl(recordId) {

@@ -174,6 +174,46 @@ public class FastSearchSqlParserTests
     }
 
     [Fact]
+    public void TryParse_JoinSelectAliases_Succeeds()
+    {
+        var sql = "FROM contact c INNER JOIN account a ON a.primarycontactid = c.contactid SELECT c.fullname AS \"Full Name\", c.emailaddress1 AS \"Email\", a.name AS \"Account Name\" WHERE a.statecode = 0 ORDER BY a.name ASC";
+
+        var success = FastSearchSqlParser.TryParse(sql, out var query, out var error);
+
+        Assert.True(success);
+        Assert.Null(error);
+        Assert.NotNull(query);
+        Assert.Equal(3, query!.SelectedColumns.Count);
+        Assert.Equal("Full Name", query.SelectedColumns[0].OutputName);
+        Assert.Equal("Email", query.SelectedColumns[1].OutputName);
+        Assert.Equal("Account Name", query.SelectedColumns[2].OutputName);
+        Assert.Equal("c", query.SelectedColumns[0].SourceEntity);
+        Assert.Equal("a", query.SelectedColumns[2].SourceEntity);
+    }
+
+    [Fact]
+    public void TryParse_JoinSelectAliases_Multiline_Succeeds()
+    {
+        var sql = """
+                  FROM contact c INNER JOIN account a
+                    ON a.primarycontactid = c.contactid
+                  SELECT c.fullname AS "Full Name", c.emailaddress1 AS "Email", a.name AS "Account Name"
+                   WHERE a.statecode = 0
+                   ORDER BY a.name ASC
+                  """;
+
+        var success = FastSearchSqlParser.TryParse(sql, out var query, out var error);
+
+        Assert.True(success);
+        Assert.Null(error);
+        Assert.NotNull(query);
+        Assert.Equal(3, query!.SelectedColumns.Count);
+        Assert.Equal("Full Name", query.SelectedColumns[0].OutputName);
+        Assert.Equal("Email", query.SelectedColumns[1].OutputName);
+        Assert.Equal("Account Name", query.SelectedColumns[2].OutputName);
+    }
+
+    [Fact]
     public void TryParse_InvalidSyntax_ReturnsClearError()
     {
         var sql = "CONTACT FROM SELECT";

@@ -187,6 +187,9 @@ public sealed class OpenFastSearchCommand : IToolCommand
                         page.NextPagingCookie,
                                                 page.TotalRecordCount,
                                                 page.TotalPageCount,
+                                                query.SelectedColumns
+                                                    .Select(column => new SearchColumnResponse(column.OutputName, column.SourceEntity, column.AttributeName))
+                                                    .ToArray(),
                                                 page.Rows.Select(row => new SearchRowResponse(row.RecordId, row.Values)).ToArray());
 
                     await WriteJsonAsync(context.Response, response, HttpStatusCode.OK);
@@ -402,6 +405,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
             string? NextPagingCookie,
             int? TotalRecordCount,
             int? TotalPageCount,
+            IReadOnlyList<SearchColumnResponse> Columns,
             IReadOnlyList<SearchRowResponse> Rows)
         {
             public static SearchResponse Succeeded(
@@ -412,6 +416,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 string? nextPagingCookie,
                 int? totalRecordCount,
                 int? totalPageCount,
+                IReadOnlyList<SearchColumnResponse> columns,
                 IReadOnlyList<SearchRowResponse> rows)
             {
                 return new SearchResponse(
@@ -424,6 +429,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     nextPagingCookie,
                     totalRecordCount,
                     totalPageCount,
+                        columns,
                     rows);
             }
 
@@ -439,9 +445,15 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     null,
                     null,
                     null,
+                    [],
                     []);
             }
         }
+
+        private sealed record SearchColumnResponse(
+            string Name,
+            string? SourceEntity,
+            string AttributeName);
 
         private sealed record SearchRowResponse(
             string RecordId,
