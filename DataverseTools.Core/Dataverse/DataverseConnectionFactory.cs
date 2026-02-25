@@ -5,18 +5,25 @@ namespace DataverseTools.Core.Dataverse;
 
 public sealed class DataverseConnectionFactory : IConnectionFactory
 {
-    public Task<ServiceClient> ConnectAsync(EnvironmentDefinition environment, CancellationToken cancellationToken)
+    public async Task<ServiceClient> ConnectAsync(EnvironmentDefinition environment, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var connectionString = BuildConnectionString(environment);
+
         ServiceClient serviceClient;
         try
         {
-            serviceClient = new ServiceClient(connectionString);
+            serviceClient = await Task
+                .Run(() => new ServiceClient(connectionString), CancellationToken.None)
+                .WaitAsync(cancellationToken);
         }
         catch (Exception exception)
         {
             throw new InvalidOperationException(BuildExceptionDiagnostics(connectionString, exception), exception);
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (!serviceClient.IsReady)
         {
@@ -24,7 +31,7 @@ public sealed class DataverseConnectionFactory : IConnectionFactory
             throw new InvalidOperationException(diagnostics);
         }
 
-        return Task.FromResult(serviceClient);
+        return serviceClient;
     }
 
     private static string BuildConnectionString(EnvironmentDefinition environment)

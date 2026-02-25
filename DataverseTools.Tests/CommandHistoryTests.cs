@@ -67,4 +67,45 @@ public class CommandHistoryTests
         Assert.True(history.TryGetPrevious(out var resetPrevious));
         Assert.Equal("Get-Help -Name Use-Environment", resetPrevious);
     }
+
+    [Fact]
+    public void TryReverseSearch_FindsMostRecentMatch()
+    {
+        var history = new CommandHistory();
+        history.Add("Get-Command");
+        history.Add("Use-Environment -Name dev");
+        history.Add("Get-Help -Name Get-Command");
+
+        Assert.True(history.TryReverseSearch("get", history.Count - 1, out var match, out var index));
+        Assert.Equal("Get-Help -Name Get-Command", match);
+        Assert.Equal(2, index);
+    }
+
+    [Fact]
+    public void TryReverseSearch_CanContinueFromPreviousIndex()
+    {
+        var history = new CommandHistory();
+        history.Add("Get-Command");
+        history.Add("Use-Environment -Name dev");
+        history.Add("Get-Help -Name Get-Command");
+
+        Assert.True(history.TryReverseSearch("get", history.Count - 1, out var match, out var index));
+        Assert.Equal("Get-Help -Name Get-Command", match);
+        Assert.Equal(2, index);
+
+        Assert.True(history.TryReverseSearch("get", index - 1, out var olderMatch, out var olderIndex));
+        Assert.Equal("Get-Command", olderMatch);
+        Assert.Equal(0, olderIndex);
+    }
+
+    [Fact]
+    public void TryReverseSearch_ReturnsFalseWhenNoMatch()
+    {
+        var history = new CommandHistory();
+        history.Add("Get-Command");
+
+        Assert.False(history.TryReverseSearch("missing", history.Count - 1, out var match, out var index));
+        Assert.Equal(string.Empty, match);
+        Assert.Equal(-1, index);
+    }
 }
