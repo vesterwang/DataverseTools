@@ -25,7 +25,8 @@ public sealed class CommandRuntime : IAsyncDisposable
 
     private static readonly HashSet<string> NoProgressIndicatorCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Open-FastSearch"
+        "Open-FastSearch",
+        "Open-MetadataExplorer"
     };
 
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
