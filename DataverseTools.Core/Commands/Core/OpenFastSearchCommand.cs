@@ -179,6 +179,25 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 try
                 {
                     var pageNumber = request.PageNumber <= 0 ? 1 : request.PageNumber;
+                    string? translatedQuery = null;
+                    if (request.IncludeTranslatedQuery && operations is IFastSearchQueryTranslator translator)
+                    {
+                        try
+                        {
+                            translatedQuery = await translator.TranslateQueryAsync(
+                                connection,
+                                query,
+                                pageNumber,
+                                pageSize,
+                                request.PagingCookie,
+                                cancellationToken);
+                        }
+                        catch (Exception ex)
+                        {
+                            translatedQuery = $"Translation failed: {ex.Message}";
+                        }
+                    }
+
                     var page = await operations.QueryPageAsync(
                         connection,
                         query,
@@ -193,12 +212,13 @@ public sealed class OpenFastSearchCommand : IToolCommand
                         pageSize,
                         page.MoreRecords,
                         page.NextPagingCookie,
-                                                page.TotalRecordCount,
-                                                page.TotalPageCount,
-                                                query.SelectedColumns
-                                                    .Select(column => new SearchColumnResponse(column.OutputName, column.SourceEntity, column.AttributeName))
-                                                    .ToArray(),
-                                                page.Rows.Select(row => new SearchRowResponse(row.RecordId, row.Values)).ToArray());
+                        page.TotalRecordCount,
+                        page.TotalPageCount,
+                        query.SelectedColumns
+                            .Select(column => new SearchColumnResponse(column.OutputName, column.SourceEntity, column.AttributeName))
+                            .ToArray(),
+                        page.Rows.Select(row => new SearchRowResponse(row.RecordId, row.Values)).ToArray(),
+                        translatedQuery);
 
                     await TryWriteJsonAsync(context.Response, response, HttpStatusCode.OK);
                 }
@@ -451,7 +471,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
             string Query,
             int PageNumber,
             int? PageSize,
-            string? PagingCookie);
+            string? PagingCookie,
+            bool IncludeTranslatedQuery);
 
         private sealed record MetadataResponse(
             bool Success,
@@ -483,7 +504,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
             int? TotalRecordCount,
             int? TotalPageCount,
             IReadOnlyList<SearchColumnResponse> Columns,
-            IReadOnlyList<SearchRowResponse> Rows)
+            IReadOnlyList<SearchRowResponse> Rows,
+            string? TranslatedQuery)
         {
             public static SearchResponse Succeeded(
                 string entityLogicalName,
@@ -494,7 +516,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
                 int? totalRecordCount,
                 int? totalPageCount,
                 IReadOnlyList<SearchColumnResponse> columns,
-                IReadOnlyList<SearchRowResponse> rows)
+                IReadOnlyList<SearchRowResponse> rows,
+                string? translatedQuery)
             {
                 return new SearchResponse(
                     true,
@@ -507,7 +530,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     totalRecordCount,
                     totalPageCount,
                         columns,
-                    rows);
+                    rows,
+                    translatedQuery);
             }
 
             public static SearchResponse Failed(string error)
@@ -523,7 +547,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     null,
                     null,
                     [],
-                    []);
+                    [],
+                    null);
             }
         }
 

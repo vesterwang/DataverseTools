@@ -27,6 +27,18 @@
     #paginationContainer { margin-top: 8px; }
     #meta { margin-top: 8px; font-size: 12px; color: #4b5563; }
     #error { margin-top: 10px; color: #b91c1c; white-space: pre-wrap; }
+    #translatedQueryContainer {
+      margin-top: 10px;
+      display: none;
+      font-size: 12px;
+      color: #1f2937;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: #f9fafb;
+      padding: 8px 10px;
+    }
+    #translatedQueryLabel { margin-bottom: 6px; font-weight: 600; }
+    #translatedQueryValue { white-space: pre-wrap; font-family: Consolas, monospace; }
     #progressContainer { margin-top: 10px; display: none; }
     #progressTrack { width: 100%; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
     #progressBar { width: 35%; height: 100%; background: #2563eb; border-radius: 999px; animation: progressSlide 1s ease-in-out infinite; }
@@ -73,6 +85,10 @@
   <div class="row">
     <label for="pageSize">Page size</label>
     <input id="pageSize" type="number" min="1" max="500" value="__DEFAULT_PAGE_SIZE__" />
+    <label for="showTranslatedQuery">
+      <input id="showTranslatedQuery" type="checkbox" />
+      Show translated query
+    </label>
     <button id="searchBtn">Search</button>
     <button id="newBtn">New Query</button>
     <button id="exportBtn">Export CSV</button>
@@ -94,6 +110,10 @@
       <button id="jumpBtn">Go</button>
     </div>
     <div id="meta"></div>
+  </div>
+  <div id="translatedQueryContainer">
+    <div id="translatedQueryLabel">Translated query (FetchXML)</div>
+    <div id="translatedQueryValue"></div>
   </div>
   <div class="dvt-footer">DataverseTools (DVT)</div>
 
@@ -161,6 +181,7 @@ GROUP BY a.name`
       columns: [],
       sortColumn: null,
       sortDirection: 'asc',
+      translatedQuery: '',
       knownTables: new Set(),
       knownFieldsByTable: {}
     };
@@ -489,6 +510,8 @@ GROUP BY a.name`
         state.columns = [];
         state.sortColumn = null;
         state.sortDirection = 'asc';
+        state.translatedQuery = '';
+        renderTranslatedQuery();
 
         const page = await fetchPage(1, null);
         if (!page) return;
@@ -503,12 +526,18 @@ GROUP BY a.name`
       state.currentIndex = -1;
       state.entity = '';
       state.columns = [];
+      state.translatedQuery = '';
       clearError();
       setQueryText('');
       document.getElementById('meta').textContent = '';
       document.getElementById('jumpPage').value = '';
       document.getElementById('resultsTable').innerHTML = '';
       document.getElementById('paginationContainer').style.display = 'none';
+      renderTranslatedQuery();
+    });
+
+    document.getElementById('showTranslatedQuery').addEventListener('change', () => {
+      renderTranslatedQuery();
     });
 
     document.getElementById('prevBtn').addEventListener('click', () => {
@@ -604,7 +633,8 @@ GROUP BY a.name`
         query: state.query,
         pageNumber,
         pageSize: state.pageSize,
-        pagingCookie
+        pagingCookie,
+        includeTranslatedQuery: !!document.getElementById('showTranslatedQuery')?.checked
       };
 
       const response = await fetch('/api/search', {
@@ -620,6 +650,7 @@ GROUP BY a.name`
 
       state.entity = data.entityLogicalName || '';
       state.columns = Array.isArray(data.columns) ? data.columns : [];
+      state.translatedQuery = data.translatedQuery || '';
       if (state.entity) {
         const normalizedTable = state.entity.toLowerCase();
         state.knownTables.add(normalizedTable);
@@ -632,6 +663,7 @@ GROUP BY a.name`
     function renderCurrent() {
       const paginationContainer = document.getElementById('paginationContainer');
       const page = state.pages[state.currentIndex];
+      renderTranslatedQuery();
       if (!page || !page.rows) {
         paginationContainer.style.display = 'none';
         return;
@@ -725,6 +757,66 @@ GROUP BY a.name`
 
       table.appendChild(thead);
       table.appendChild(tbody);
+    }
+
+    function renderTranslatedQuery() {
+      const container = document.getElementById('translatedQueryContainer');
+      const value = document.getElementById('translatedQueryValue');
+      const showToggle = document.getElementById('showTranslatedQuery');
+      const shouldShow = !!showToggle?.checked && !!state.translatedQuery;
+      container.style.display = shouldShow ? 'block' : 'none';
+      value.textContent = shouldShow ? formatXml(state.translatedQuery) : '';
+    }
+
+    function formatXml(xmlText) {
+      if (!xmlText) {
+        return '';
+      }
+
+      try {
+        const parser = new DOMParser();
+        const xmlDocument = parser.parseFromString(xmlText, 'application/xml');
+        if (xmlDocument.getElementsByTagName('parsererror').length > 0) {
+          return xmlText;
+        }
+
+        return prettyPrintXmlNode(xmlDocument.documentElement, 0).trim();
+      } catch {
+        return xmlText;
+      }
+    }
+
+    function prettyPrintXmlNode(node, level) {
+      const indent = '  '.repeat(level);
+      const attributes = Array.from(node.attributes || [])
+        .map(attribute => ` ${attribute.name}="${attribute.value}"`)
+        .join('');
+
+      const children = Array.from(node.childNodes || []);
+      const elementChildren = children.filter(child => child.nodeType === Node.ELEMENT_NODE);
+      const textChildren = children
+        .filter(child => child.nodeType === Node.TEXT_NODE)
+        .map(child => (child.textContent || '').trim())
+        .filter(text => text.length > 0);
+
+      if (elementChildren.length === 0 && textChildren.length === 0) {
+        return `${indent}<${node.nodeName}${attributes} />`;
+      }
+
+      if (elementChildren.length === 0 && textChildren.length === 1) {
+        return `${indent}<${node.nodeName}${attributes}>${textChildren[0]}</${node.nodeName}>`;
+      }
+
+      const innerParts = [];
+      textChildren.forEach(text => {
+        innerParts.push(`${'  '.repeat(level + 1)}${text}`);
+      });
+
+      elementChildren.forEach(child => {
+        innerParts.push(prettyPrintXmlNode(child, level + 1));
+      });
+
+      return `${indent}<${node.nodeName}${attributes}>\n${innerParts.join('\n')}\n${indent}</${node.nodeName}>`;
     }
 
     function setError(message) {
