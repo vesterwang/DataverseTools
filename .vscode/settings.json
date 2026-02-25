@@ -1,0 +1,7 @@
+{
+  "testing.defaultGutterClickAction": "run",
+  "testing.saveBeforeTest": true,
+  "dotnet.defaultSolution": "DataverseTools.sln",
+  "dotnet.preferCSharpExtension": false,
+  "dotnet.server.useOmnisharp": false
+}

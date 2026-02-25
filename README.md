@@ -199,6 +199,7 @@ When the command catalog grows, use these management commands:
 - `List-Command` - lists active and disabled commands.
 - `Query-Command -Name <text>` - searches active/disabled commands by keyword.
 - `Delete-Command -Name <Verb-Noun>` - disables a command and removes it from active command list.
+- `Open-FastSearch` - opens an interactive fast-search UI where admins can enter SQL-style queries and browse paginated results.
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
@@ -206,6 +207,33 @@ Command typo handling:
 
 - if one close command name is found, DataverseTools auto-routes to that command
 - if multiple close matches exist, DataverseTools prints suggestions (Git-style) so you can choose the intended command
+
+## Fast Search
+
+Use `Open-FastSearch` for interactive ad-hoc query exploration with a Windows UI (opened in your default browser), SQL-style input, and pagination.
+
+Usage:
+
+```text
+Open-FastSearch
+```
+
+Example:
+
+```text
+Open-FastSearch
+```
+
+Inside the UI, enter SQL-style queries such as:
+
+```text
+SELECT name,createdon FROM account WHERE statecode = 0 ORDER BY createdon DESC
+SELECT contact.fullname, account.name FROM contact INNER JOIN account ON account.primarycontactid = contact.contactid WHERE account.statecode = 0 ORDER BY account.name ASC
+FROM opportunity o INNER JOIN account a ON a.accountid = o.parentaccountid SELECT a.name AS "Account Name", SUM(o.estimatedvalue) AS "Total Estimated Value", COUNT(o.opportunityid) AS "Opportunity Count" WHERE o.statecode = 0 GROUP BY a.name ORDER BY a.name ASC
+```
+
+Then use the UI controls: `Search`, `Prev`, `Next`, `Jump to page`, sortable column headers, `Export CSV`, `New Query`, or `Close`.
+The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`).
 
 ## Batch Jobs
 

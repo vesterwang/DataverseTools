@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dataverse Fast Search</title>
+  <style>
+    body { font-family: Segoe UI, Arial, sans-serif; margin: 16px; color: #1f2937; }
+    h1 { margin: 0 0 12px; font-size: 20px; }
+    #environmentInfo { margin-bottom: 10px; font-size: 13px; }
+    #loadInfo {
+      margin-top: 8px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #92400e;
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    textarea { width: 100%; height: 90px; font-family: Consolas, monospace; font-size: 13px; }
+    #queryEditor { width: 100%; height: 190px; border: 1px solid #d1d5db; margin-top: 6px; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    input[type=number] { width: 90px; }
+    button { padding: 6px 10px; }
+    #paginationContainer { margin-top: 8px; }
+    #meta { margin-top: 8px; font-size: 12px; color: #4b5563; }
+    #error { margin-top: 10px; color: #b91c1c; white-space: pre-wrap; }
+    #progressContainer { margin-top: 10px; display: none; }
+    #progressTrack { width: 100%; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+    #progressBar { width: 35%; height: 100%; background: #2563eb; border-radius: 999px; animation: progressSlide 1s ease-in-out infinite; }
+    #progressText { margin-top: 6px; font-size: 12px; color: #4b5563; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { border: 1px solid #d1d5db; padding: 6px; text-align: left; vertical-align: top; }
+    th { background: #f3f4f6; cursor: pointer; user-select: none; }
+    th.link-col, td.link-col { width: 36px; text-align: center; }
+    th.link-col { cursor: default; }
+    a.row-link { text-decoration: none; font-size: 14px; }
+    .dvt-footer {
+      position: fixed;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: 600;
+      color: #6b7280;
+      background: #ffffffcc;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      padding: 4px 10px;
+      pointer-events: none;
+      z-index: 999;
+    }
+    @keyframes progressSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(320%); }
+    }
+  </style>
+</head>
+<body>
+  <h1>Dataverse Fast Search</h1>
+  <div id="environmentInfo">{{ENVIRONMENT_INFO_HTML}}</div>
+  <div class="row">
+    <label for="exampleQuerySelect">Example query</label>
+    <select id="exampleQuerySelect">
+      <option value="">Select an example...</option>
+    </select>
+    <button id="insertExampleBtn" type="button">Insert Example</button>
+  </div>
+  <div id="queryEditor"></div>
+  <textarea id="query" placeholder="FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC" style="display:none"></textarea>
+  <div class="row">
+    <label for="pageSize">Page size</label>
+    <input id="pageSize" type="number" min="1" max="500" value="__DEFAULT_PAGE_SIZE__" />
+    <button id="searchBtn">Search</button>
+    <button id="newBtn">New Query</button>
+    <button id="exportBtn">Export CSV</button>
+    <button id="closeBtn">Close</button>
+  </div>
+  <div id="loadInfo">⚠️ First search may take longer due to Dataverse initialization. Later searches should be faster.</div>
+  <div id="progressContainer">
+    <div id="progressTrack"><div id="progressBar"></div></div>
+    <div id="progressText">Processing...</div>
+  </div>
+  <div id="error"></div>
+  <table id="resultsTable"></table>
+  <div id="paginationContainer" style="display:none">
+    <div class="row">
+      <button id="prevBtn">Prev</button>
+      <button id="nextBtn">Next</button>
+      <label for="jumpPage">Jump to page</label>
+      <input id="jumpPage" type="number" min="1" />
+      <button id="jumpBtn">Go</button>
+    </div>
+    <div id="meta"></div>
+  </div>
+  <div class="dvt-footer">DataverseTools (DVT)</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
+  <script>
+    let monacoEditor = null;
+    let shutdownRequested = false;
+    const environmentUrl = __ENVIRONMENT_URL_JSON__;
+    let busyCount = 0;
+    const exampleQueries = [
+      {
+        name: 'Contacts (basic list)',
+        query: `FROM contact
+SELECT fullname AS "Full Name", emailaddress1 AS "Email"
+ORDER BY fullname ASC`
+      },
+      {
+        name: 'Contacts with account name (JOIN)',
+        query: `FROM contact c
+INNER JOIN account a ON a.primarycontactid = c.contactid
+SELECT c.fullname AS "Full Name", c.emailaddress1 AS "Email", a.name AS "Account Name"
+WHERE a.statecode = 0
+ORDER BY a.name ASC`
+      },
+      {
+        name: 'Accounts and owner (JOIN)',
+        query: `FROM account a
+INNER JOIN systemuser u ON u.systemuserid = a.ownerid
+SELECT a.name AS "Account", u.fullname AS "Owner"
+WHERE a.statecode = 0
+ORDER BY a.name ASC`
+      },
+      {
+        name: 'Open opportunities by account (JOIN)',
+        query: `FROM opportunity o
+INNER JOIN account a ON a.accountid = o.parentaccountid
+SELECT o.name AS "Opportunity", a.name AS "Account", o.estimatedvalue AS "Estimated Value"
+WHERE o.statecode = 0
+ORDER BY o.name ASC`
+      },
+      {
+        name: 'Contact count by account (GROUP BY)',
+        query: `FROM contact c
+INNER JOIN account a ON a.primarycontactid = c.contactid
+SELECT a.name AS "Account Name", COUNT(c.contactid) AS "Contact Count"
+WHERE a.statecode = 0
+GROUP BY a.name`
+      },
+      {
+        name: 'Opportunity totals by account (GROUP BY)',
+        query: `FROM opportunity o
+INNER JOIN account a ON a.accountid = o.parentaccountid
+SELECT a.name AS "Account Name", SUM(o.estimatedvalue) AS "Total Estimated Value", COUNT(o.opportunityid) AS "Opportunity Count"
+WHERE o.statecode = 0
+GROUP BY a.name`
+      }
+    ];
+
+    const state = {
+      query: '',
+      pageSize: __DEFAULT_PAGE_SIZE__,
+      pages: [],
+      currentIndex: -1,
+      entity: '',
+      columns: [],
+      sortColumn: null,
+      sortDirection: 'asc',
+      knownTables: new Set(),
+      knownFieldsByTable: {}
+    };
+
+    initializeMetadata();
+    initializeQueryEditor();
+    initializeExampleQueries();
+
+    function initializeExampleQueries() {
+      const select = document.getElementById('exampleQuerySelect');
+      const insertButton = document.getElementById('insertExampleBtn');
+      if (!select || !insertButton) {
+        return;
+      }
+
+      exampleQueries.forEach((example, index) => {
+        const option = document.createElement('option');
+        option.value = `${index}`;
+        option.textContent = example.name;
+        select.appendChild(option);
+      });
+
+      insertButton.disabled = true;
+
+      select.addEventListener('change', () => {
+        insertButton.disabled = !select.value;
+      });
+
+      insertButton.addEventListener('click', () => {
+        const selected = getSelectedExampleQuery();
+        if (!selected) {
+          return;
+        }
+
+        setQueryText(selected.query);
+      });
+    }
+
+    function getSelectedExampleQuery() {
+      const select = document.getElementById('exampleQuerySelect');
+      if (!select || !select.value) {
+        return null;
+      }
+
+      const index = Number.parseInt(select.value, 10);
+      if (!Number.isInteger(index) || index < 0 || index >= exampleQueries.length) {
+        return null;
+      }
+
+      return exampleQueries[index];
+    }
+
+    async function initializeMetadata() {
+      try {
+        const response = await fetch('/api/metadata', { method: 'GET' });
+        const data = await response.json();
+        if (!data.success) {
+          return;
+        }
+
+        (data.tables || []).forEach(table => {
+          if (table) {
+            state.knownTables.add(table.toLowerCase());
+          }
+        });
+
+        const fieldsByTable = data.fieldsByTable || {};
+        Object.keys(fieldsByTable).forEach(table => {
+          const normalizedTable = table.toLowerCase();
+          state.knownFieldsByTable[normalizedTable] = state.knownFieldsByTable[normalizedTable] || new Set();
+          (fieldsByTable[table] || []).forEach(field => {
+            if (field) {
+              state.knownFieldsByTable[normalizedTable].add(field);
+            }
+          });
+        });
+      } catch {
+      }
+    }
+
+    function initializeQueryEditor() {
+      const fallbackTextarea = document.getElementById('query');
+      const defaultQuery = 'FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC';
+      fallbackTextarea.value = defaultQuery;
+
+      if (typeof require === 'undefined' || typeof window.require === 'undefined') {
+        fallbackTextarea.style.display = 'block';
+        return;
+      }
+
+      window.require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs' } });
+      window.require(['vs/editor/editor.main'], () => {
+        monacoEditor = monaco.editor.create(document.getElementById('queryEditor'), {
+          value: defaultQuery,
+          language: 'sql',
+          minimap: { enabled: false },
+          wordWrap: 'on',
+          automaticLayout: true,
+          fontSize: 13,
+          scrollBeyondLastLine: false
+        });
+
+        monaco.languages.registerCompletionItemProvider('sql', {
+          triggerCharacters: [' ', '.', ','],
+          provideCompletionItems: (model, position) => {
+            const textUntilPosition = model.getValueInRange({
+              startLineNumber: 1,
+              startColumn: 1,
+              endLineNumber: position.lineNumber,
+              endColumn: position.column
+            });
+
+            const keywordSuggestions = [
+              'FROM', 'SELECT', 'INNER JOIN', 'ON', 'AS', 'WHERE', 'GROUP BY', 'ORDER BY', 'ASC', 'DESC', 'AND', 'OR', 'LIKE', 'NULL', 'COUNT', 'SUM', 'AVG', 'MIN', 'MAX'
+            ].map(keyword => ({
+              label: keyword,
+              kind: monaco.languages.CompletionItemKind.Keyword,
+              insertText: keyword
+            }));
+
+            const aggregateFunctionSuggestions = [
+              { label: 'COUNT()', insertText: 'COUNT(${1:*}) AS "${2:Count}"' },
+              { label: 'SUM()', insertText: 'SUM(${1:table.field}) AS "${2:Total}"' },
+              { label: 'AVG()', insertText: 'AVG(${1:table.field}) AS "${2:Average}"' },
+              { label: 'MIN()', insertText: 'MIN(${1:table.field}) AS "${2:Minimum}"' },
+              { label: 'MAX()', insertText: 'MAX(${1:table.field}) AS "${2:Maximum}"' }
+            ].map(item => ({
+              label: item.label,
+              kind: monaco.languages.CompletionItemKind.Function,
+              insertText: item.insertText,
+              insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
+            }));
+
+            const activeSources = getActiveSources(textUntilPosition);
+            const sourceQualifier = detectSourceQualifier(textUntilPosition);
+            const tableSuggestions = Array.from(state.knownTables)
+              .sort((a, b) => a.localeCompare(b))
+              .map(table => ({
+                label: table,
+                kind: monaco.languages.CompletionItemKind.Class,
+                insertText: table
+              }));
+
+            const sourceSuggestions = activeSources
+              .map(source => source.name)
+              .filter((value, index, array) => array.indexOf(value) === index)
+              .sort((a, b) => a.localeCompare(b))
+              .map(name => ({
+                label: name,
+                kind: monaco.languages.CompletionItemKind.Variable,
+                insertText: name
+              }));
+
+            const fieldSuggestions = buildFieldSuggestions(activeSources, sourceQualifier);
+
+            const context = detectCompletionContext(textUntilPosition);
+            let suggestions = keywordSuggestions;
+            if (context === 'from' || context === 'join') {
+              suggestions = [...tableSuggestions, ...keywordSuggestions];
+            } else if (context === 'select') {
+              suggestions = [...fieldSuggestions, ...aggregateFunctionSuggestions, ...sourceSuggestions, ...keywordSuggestions, ...tableSuggestions];
+            } else if (context === 'where' || context === 'order' || context === 'on' || context === 'group') {
+              suggestions = [...fieldSuggestions, ...sourceSuggestions, ...keywordSuggestions, ...tableSuggestions];
+            }
+
+            return { suggestions };
+          }
+        });
+      }, () => {
+        fallbackTextarea.style.display = 'block';
+      });
+    }
+
+    function getQueryText() {
+      if (monacoEditor) {
+        return monacoEditor.getValue();
+      }
+
+      return document.getElementById('query').value;
+    }
+
+    function setQueryText(value) {
+      if (monacoEditor) {
+        monacoEditor.setValue(value);
+        return;
+      }
+
+      document.getElementById('query').value = value;
+    }
+
+    function getActiveSources(text) {
+      const sources = [];
+
+      const fromFirst = text.match(/\bFROM\s+([A-Za-z0-9_]+)(?:\s+(?:AS\s+)?([A-Za-z0-9_]+))?/i);
+      if (fromFirst && fromFirst[1]) {
+        const table = fromFirst[1].toLowerCase();
+        const alias = fromFirst[2] ? fromFirst[2].toLowerCase() : table;
+        sources.push({ table, name: alias });
+        if (alias !== table) {
+          sources.push({ table, name: table });
+        }
+      }
+
+      const joinMatches = text.matchAll(/\bINNER\s+JOIN\s+([A-Za-z0-9_]+)(?:\s+(?:AS\s+)?([A-Za-z0-9_]+))?/ig);
+      for (const match of joinMatches) {
+        if (match[1]) {
+          const table = match[1].toLowerCase();
+          const alias = match[2] ? match[2].toLowerCase() : table;
+          sources.push({ table, name: alias });
+        }
+      }
+
+      if (sources.length === 0) {
+        const selectFirst = text.match(/\bSELECT\b[\s\S]*?\bFROM\s+([A-Za-z0-9_]+)/i);
+        if (selectFirst && selectFirst[1]) {
+          sources.push({ table: selectFirst[1].toLowerCase(), name: selectFirst[1].toLowerCase() });
+        }
+      }
+
+      const unique = [];
+      const seen = new Set();
+      sources.forEach(source => {
+        const key = `${source.table}|${source.name}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          unique.push(source);
+        }
+      });
+
+      return unique;
+    }
+
+    function buildFieldSuggestions(activeSources, sourceQualifier) {
+      const seen = new Set();
+      const suggestions = [];
+
+      activeSources
+        .filter(source => !sourceQualifier || source.name === sourceQualifier)
+        .forEach(source => {
+        const fields = Array.from(state.knownFieldsByTable[source.table] || []);
+        fields.sort((a, b) => a.localeCompare(b)).forEach(field => {
+          const unqualifiedKey = field.toLowerCase();
+          if (!seen.has(unqualifiedKey)) {
+            seen.add(unqualifiedKey);
+            suggestions.push({
+              label: field,
+              kind: monaco.languages.CompletionItemKind.Field,
+              insertText: field
+            });
+          }
+
+          const qualifiedLabel = `${source.name}.${field}`;
+          const qualifiedKey = qualifiedLabel.toLowerCase();
+          if (!seen.has(qualifiedKey)) {
+            seen.add(qualifiedKey);
+            suggestions.push({
+              label: qualifiedLabel,
+              kind: monaco.languages.CompletionItemKind.Field,
+              insertText: qualifiedLabel
+            });
+          }
+        });
+      });
+
+      return suggestions;
+    }
+
+    function detectSourceQualifier(text) {
+      const match = text.match(/([A-Za-z0-9_]+)\.[A-Za-z0-9_]*$/i);
+      return match && match[1] ? match[1].toLowerCase() : null;
+    }
+
+    function detectCompletionContext(text) {
+      const normalized = text.toUpperCase();
+      if (/\bFROM\s+[A-Z0-9_]*$/i.test(normalized)) {
+        return 'from';
+      }
+
+      if (/\bINNER\s+JOIN\s+[A-Z0-9_]*$/i.test(normalized)) {
+        return 'join';
+      }
+
+      if (/\bON\s+[A-Z0-9_\.\s=]*$/i.test(normalized)) {
+        return 'on';
+      }
+
+      const tail = normalized.slice(-100);
+      if (tail.includes('SELECT')) {
+        return 'select';
+      }
+
+      if (tail.includes('WHERE')) {
+        return 'where';
+      }
+
+      if (tail.includes('GROUP BY')) {
+        return 'group';
+      }
+
+      if (tail.includes('ORDER BY')) {
+        return 'order';
+      }
+
+      return 'general';
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', async () => {
+      const loadInfo = document.getElementById('loadInfo');
+      if (loadInfo) {
+        loadInfo.style.display = 'none';
+      }
+
+      await withBusy('Searching...', async () => {
+        clearError();
+        const query = getQueryText().trim();
+        const pageSize = parseInt(document.getElementById('pageSize').value, 10);
+        if (!query) {
+          setError('Query is required.');
+          return;
+        }
+
+        state.query = query;
+        state.pageSize = Number.isFinite(pageSize) ? pageSize : __DEFAULT_PAGE_SIZE__;
+        state.pages = [];
+        state.currentIndex = -1;
+        state.columns = [];
+        state.sortColumn = null;
+        state.sortDirection = 'asc';
+
+        const page = await fetchPage(1, null);
+        if (!page) return;
+        state.pages.push(page);
+        state.currentIndex = 0;
+        renderCurrent();
+      });
+    });
+
+    document.getElementById('newBtn').addEventListener('click', () => {
+      state.pages = [];
+      state.currentIndex = -1;
+      state.entity = '';
+      state.columns = [];
+      clearError();
+      setQueryText('');
+      document.getElementById('meta').textContent = '';
+      document.getElementById('jumpPage').value = '';
+      document.getElementById('resultsTable').innerHTML = '';
+      document.getElementById('paginationContainer').style.display = 'none';
+    });
+
+    document.getElementById('prevBtn').addEventListener('click', () => {
+      if (state.currentIndex <= 0) return;
+      state.currentIndex--;
+      renderCurrent();
+    });
+
+    document.getElementById('nextBtn').addEventListener('click', async () => {
+      if (state.currentIndex < 0) return;
+      clearError();
+      const current = state.pages[state.currentIndex];
+      if (state.currentIndex < state.pages.length - 1) {
+        state.currentIndex++;
+        renderCurrent();
+        return;
+      }
+
+      if (!current.moreRecords) {
+        return;
+      }
+
+      const nextPage = await fetchPage(current.pageNumber + 1, current.nextPagingCookie || null);
+      if (!nextPage) return;
+      state.pages.push(nextPage);
+      state.currentIndex++;
+      renderCurrent();
+    });
+
+    document.getElementById('jumpBtn').addEventListener('click', async () => {
+      if (state.currentIndex < 0 || state.pages.length === 0) return;
+      clearError();
+      const jumpValue = parseInt(document.getElementById('jumpPage').value, 10);
+      if (!Number.isFinite(jumpValue) || jumpValue < 1) {
+        setError('Enter a valid page number (>= 1).');
+        return;
+      }
+
+      await jumpToPage(jumpValue);
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', async () => {
+      await withBusy('Exporting CSV...', async () => {
+        if (state.currentIndex < 0 || state.pages.length === 0) {
+          setError('No search result to export.');
+          return;
+        }
+
+        clearError();
+
+        const loadedAll = await ensureAllPagesLoaded();
+        if (!loadedAll) {
+          return;
+        }
+
+        const allRows = state.pages.flatMap(page => page.rows || []);
+        const rows = getSortedRows(allRows);
+        if (!rows || rows.length === 0) {
+          setError('No search result to export.');
+          return;
+        }
+
+        const columns = getColumnsForRows(rows);
+        const csvLines = [columns.map(escapeCsv).join(',')];
+        rows.forEach(row => {
+          csvLines.push(columns.map(column => escapeCsv((row.values || {})[column] ?? '')).join(','));
+        });
+
+        const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        link.href = url;
+        link.download = `fastsearch-${state.entity || 'result'}-all-${timestamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      });
+    });
+
+    document.getElementById('closeBtn').addEventListener('click', async () => {
+      await requestShutdown(false);
+      window.close();
+    });
+
+    window.addEventListener('beforeunload', () => {
+      requestShutdown(true);
+    });
+
+    async function fetchPage(pageNumber, pagingCookie) {
+      const payload = {
+        query: state.query,
+        pageNumber,
+        pageSize: state.pageSize,
+        pagingCookie
+      };
+
+      const response = await fetch('/api/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!data.success) {
+        setError(data.error || 'Search failed.');
+        return null;
+      }
+
+      state.entity = data.entityLogicalName || '';
+      state.columns = Array.isArray(data.columns) ? data.columns : [];
+      if (state.entity) {
+        const normalizedTable = state.entity.toLowerCase();
+        state.knownTables.add(normalizedTable);
+        state.knownFieldsByTable[normalizedTable] = state.knownFieldsByTable[normalizedTable] || new Set();
+      }
+
+      return data;
+    }
+
+    function renderCurrent() {
+      const paginationContainer = document.getElementById('paginationContainer');
+      const page = state.pages[state.currentIndex];
+      if (!page || !page.rows) {
+        paginationContainer.style.display = 'none';
+        return;
+      }
+
+      const rows = getSortedRows(page.rows);
+
+      const start = ((page.pageNumber - 1) * state.pageSize) + 1;
+      const end = start + rows.length - 1;
+
+      const totalPagesText = page.totalPageCount && page.totalPageCount > 0
+        ? `${page.totalPageCount}`
+        : (page.moreRecords ? `${state.pages.length}+` : `${Math.max(state.pages.length, page.pageNumber)}`);
+
+      const totalRecordsText = Number.isInteger(page.totalRecordCount) && page.totalRecordCount >= 0
+        ? `${page.totalRecordCount}`
+        : (page.moreRecords ? 'Unknown' : `${state.pages.reduce((sum, current) => sum + (current.rows?.length || 0), 0)}`);
+
+      document.getElementById('meta').textContent =
+        `Entity: ${state.entity} | Current page: ${page.pageNumber} | Total pages: ${totalPagesText} | Records on page: ${rows.length ? `${start}-${end}` : '0'} | Total records: ${totalRecordsText} | More records: ${page.moreRecords ? 'yes' : 'no'}`;
+
+      const table = document.getElementById('resultsTable');
+      table.innerHTML = '';
+
+      if (!rows || rows.length === 0) {
+        paginationContainer.style.display = 'none';
+        return;
+      }
+
+      paginationContainer.style.display = 'block';
+
+      const columns = getColumnsForRows(rows);
+      const recordUrls = rows.map(row => getRecordUrl(row.recordId));
+      const showLinkColumn = recordUrls.some(url => !!url);
+
+      const thead = document.createElement('thead');
+      const headerRow = document.createElement('tr');
+      if (showLinkColumn) {
+        const linkHeader = document.createElement('th');
+        linkHeader.className = 'link-col';
+        linkHeader.textContent = '';
+        headerRow.appendChild(linkHeader);
+      }
+      columns.forEach(column => {
+        const th = document.createElement('th');
+        const isActiveSort = state.sortColumn === column;
+        const sortIndicator = isActiveSort ? (state.sortDirection === 'asc' ? ' ▲' : ' ▼') : '';
+        th.textContent = `${column}${sortIndicator}`;
+        th.addEventListener('click', () => {
+          if (state.sortColumn === column) {
+            state.sortDirection = state.sortDirection === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortColumn = column;
+            state.sortDirection = 'asc';
+          }
+
+          renderCurrent();
+        });
+        headerRow.appendChild(th);
+      });
+      thead.appendChild(headerRow);
+
+      const tbody = document.createElement('tbody');
+      rows.forEach((row, rowIndex) => {
+        const tr = document.createElement('tr');
+        if (showLinkColumn) {
+          const linkCell = document.createElement('td');
+          linkCell.className = 'link-col';
+          const recordUrl = recordUrls[rowIndex] || '';
+          if (recordUrl) {
+            const anchor = document.createElement('a');
+            anchor.className = 'row-link';
+            anchor.href = recordUrl;
+            anchor.target = '_blank';
+            anchor.rel = 'noopener noreferrer';
+            anchor.title = 'Open record';
+            anchor.textContent = '🔗';
+            linkCell.appendChild(anchor);
+          }
+
+          tr.appendChild(linkCell);
+        }
+
+        columns.forEach(column => {
+          const td = document.createElement('td');
+          td.textContent = (row.values || {})[column] ?? '';
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+
+      table.appendChild(thead);
+      table.appendChild(tbody);
+    }
+
+    function setError(message) {
+      document.getElementById('error').textContent = message || '';
+    }
+
+    function setButtonsDisabled(disabled) {
+      document.querySelectorAll('button').forEach(button => {
+        button.disabled = disabled;
+      });
+    }
+
+    function showProgress(message) {
+      document.getElementById('progressText').textContent = message || 'Processing...';
+      document.getElementById('progressContainer').style.display = 'block';
+    }
+
+    function hideProgress() {
+      document.getElementById('progressContainer').style.display = 'none';
+      document.getElementById('progressText').textContent = 'Processing...';
+    }
+
+    async function withBusy(message, operation) {
+      if (busyCount === 0) {
+        setButtonsDisabled(true);
+        showProgress(message);
+      }
+
+      busyCount++;
+      try {
+        await operation();
+      } finally {
+        busyCount = Math.max(0, busyCount - 1);
+        if (busyCount === 0) {
+          hideProgress();
+          setButtonsDisabled(false);
+        }
+      }
+    }
+
+    function clearError() {
+      setError('');
+    }
+
+    async function jumpToPage(targetPageNumber) {
+      if (targetPageNumber <= state.pages.length) {
+        state.currentIndex = targetPageNumber - 1;
+        renderCurrent();
+        return;
+      }
+
+      let current = state.pages[state.pages.length - 1];
+      while (state.pages.length < targetPageNumber) {
+        if (!current.moreRecords) {
+          setError(`Page ${targetPageNumber} is not available.`);
+          return;
+        }
+
+        const nextPage = await fetchPage(current.pageNumber + 1, current.nextPagingCookie || null);
+        if (!nextPage) {
+          return;
+        }
+
+        state.pages.push(nextPage);
+        current = nextPage;
+      }
+
+      state.currentIndex = targetPageNumber - 1;
+      renderCurrent();
+    }
+
+    function getSortedRows(rows) {
+      if (!rows || rows.length === 0) {
+        return [];
+      }
+
+      if (!state.sortColumn) {
+        return rows;
+      }
+
+      const directionMultiplier = state.sortDirection === 'desc' ? -1 : 1;
+      return [...rows].sort((a, b) => {
+        const left = ((a.values || {})[state.sortColumn] ?? '').toString();
+        const right = ((b.values || {})[state.sortColumn] ?? '').toString();
+        return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }) * directionMultiplier;
+      });
+    }
+
+    function getColumnsForRows(rows) {
+      if (Array.isArray(state.columns) && state.columns.length > 0) {
+        return state.columns
+          .map(column => column && column.name ? column.name : null)
+          .filter(name => !!name);
+      }
+
+      if (!rows || rows.length === 0) {
+        return [];
+      }
+
+      return Object.keys(rows[0].values || {});
+    }
+
+    function getRecordUrl(recordId) {
+      if (!environmentUrl || !state.entity || !recordId) {
+        return '';
+      }
+
+      if (/^0{8}-0{4}-0{4}-0{4}-0{12}$/i.test(recordId)) {
+        return '';
+      }
+
+      const baseUrl = environmentUrl.endsWith('/') ? environmentUrl.slice(0, -1) : environmentUrl;
+      return `${baseUrl}/main.aspx?etn=${encodeURIComponent(state.entity)}&pagetype=entityrecord&id=${encodeURIComponent(recordId)}`;
+    }
+
+    function escapeCsv(value) {
+      const text = (value ?? '').toString();
+      if (text.includes('"') || text.includes(',') || text.includes('\n') || text.includes('\r')) {
+        return `"${text.replace(/"/g, '""')}"`;
+      }
+
+      return text;
+    }
+
+    async function ensureAllPagesLoaded() {
+      if (state.pages.length === 0) {
+        return false;
+      }
+
+      let current = state.pages[state.pages.length - 1];
+      while (current.moreRecords) {
+        const nextPage = await fetchPage(current.pageNumber + 1, current.nextPagingCookie || null);
+        if (!nextPage) {
+          setError('Unable to fetch all pages for export.');
+          return false;
+        }
+
+        state.pages.push(nextPage);
+        current = nextPage;
+      }
+
+      return true;
+    }
+
+    async function requestShutdown(preferBeacon) {
+      if (shutdownRequested) {
+        return;
+      }
+
+      shutdownRequested = true;
+
+      if (preferBeacon && navigator.sendBeacon) {
+        const payload = new Blob(['{}'], { type: 'application/json' });
+        navigator.sendBeacon('/api/shutdown', payload);
+        return;
+      }
+
+      try {
+        await fetch('/api/shutdown', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+          keepalive: true
+        });
+      } catch {
+      }
+    }
+  </script>
+</body>
+</html>

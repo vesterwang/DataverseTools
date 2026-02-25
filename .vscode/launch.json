@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "DataverseTools CLI (Interactive)",
+      "name": "DataverseTools CLI (Debug)",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build DataverseTools",
@@ -13,38 +13,14 @@
       "stopAtEntry": false
     },
     {
-      "name": "DataverseTools CLI (Connect-Environment)",
+      "name": "DataverseTools CLI (Release)",
       "type": "coreclr",
       "request": "launch",
-      "preLaunchTask": "build DataverseTools",
-      "program": "${workspaceFolder}/DataverseTools.Cli/bin/Debug/net8.0/DataverseTools.Cli.dll",
-      "args": [
-        "Connect-Environment"
-      ],
+      "program": "${workspaceFolder}/DataverseTools.Cli/bin/Release/net8.0/DataverseTools.Cli.dll",
+      "args": [],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "stopAtEntry": false
-    },
-    {
-      "name": "DataverseTools CLI (Prompt Command)",
-      "type": "coreclr",
-      "request": "launch",
-      "preLaunchTask": "build DataverseTools",
-      "program": "${workspaceFolder}/DataverseTools.Cli/bin/Debug/net8.0/DataverseTools.Cli.dll",
-      "args": [
-        "${input:cliCommand}"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "stopAtEntry": false
-    }
-  ],
-  "inputs": [
-    {
-      "id": "cliCommand",
-      "type": "promptString",
-      "description": "Enter a DataverseTools command (example: Get-Command)",
-      "default": "Get-Command"
     }
   ]
 }

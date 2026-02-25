@@ -27,6 +27,21 @@
     a { color: #0f5cc0; text-decoration: none; }
     a:hover { text-decoration: underline; }
     code { background: #f1f5f9; border-radius: 4px; padding: 1px 4px; }
+    .dvt-footer {
+      position: fixed;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: 600;
+      color: #6b7280;
+      background: #ffffffcc;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      padding: 4px 10px;
+      pointer-events: none;
+      z-index: 999;
+    }
     @media (max-width: 720px) {
       nav ul { columns: 1; }
       table, thead, tbody, th, td, tr { display: block; }
@@ -53,5 +68,6 @@
 {{NAV_ITEMS}}      </ul>
     </nav>
 {{SECTIONS}}  </main>
+  <div class="dvt-footer">DataverseTools (DVT)</div>
 </body>
 </html>
