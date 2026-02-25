@@ -228,9 +228,11 @@ Inside the UI, enter SQL-style queries such as:
 
 ```text
 SELECT name,createdon FROM account WHERE statecode = 0 ORDER BY createdon DESC
+SELECT contact.fullname, account.name FROM contact INNER JOIN account ON account.primarycontactid = contact.contactid WHERE account.statecode = 0 ORDER BY account.name ASC
 ```
 
 Then use the UI controls: `Search`, `Prev`, `Next`, `Jump to page`, sortable column headers, `Export CSV`, `New Query`, or `Close`.
+The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, and `ORDER BY` based on Dataverse metadata.
 
 ## Batch Jobs
 

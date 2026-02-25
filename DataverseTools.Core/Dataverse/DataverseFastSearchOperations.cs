@@ -15,11 +15,29 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
         string? pagingCookie,
         CancellationToken cancellationToken)
     {
+        var sourceToAlias = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [query.EntityLogicalName] = query.EntityLogicalName
+        };
+        if (!string.IsNullOrWhiteSpace(query.BaseAlias))
+        {
+            sourceToAlias[query.BaseAlias] = query.EntityLogicalName;
+        }
+        var linksByAlias = new Dictionary<string, LinkEntity>(StringComparer.OrdinalIgnoreCase);
+
+        var baseSelectedColumns = query.SelectedColumns
+            .Where(column => string.IsNullOrWhiteSpace(column.SourceEntity)
+                || string.Equals(column.SourceEntity, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(query.BaseAlias) && string.Equals(column.SourceEntity, query.BaseAlias, StringComparison.OrdinalIgnoreCase)))
+            .Select(column => column.AttributeName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
         var expression = new QueryExpression(query.EntityLogicalName)
         {
             ColumnSet = query.SelectAllColumns
                 ? new ColumnSet(true)
-                : new ColumnSet(query.SelectedColumns.ToArray()),
+                : new ColumnSet(baseSelectedColumns),
             PageInfo = new PagingInfo
             {
                 Count = pageSize,
@@ -29,26 +47,89 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             }
         };
 
-        foreach (var condition in query.Conditions)
+        foreach (var join in query.Joins)
         {
-            if (condition.Value is null)
+            LinkEntity link;
+            if (!sourceToAlias.TryGetValue(join.FromEntity, out var normalizedFromSource))
             {
-                expression.Criteria.AddCondition(condition.AttributeName, condition.Operator);
+                throw new InvalidOperationException($"Unknown JOIN source '{join.FromEntity}'.");
+            }
+
+            if (string.Equals(normalizedFromSource, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase))
+            {
+                link = expression.AddLink(join.EntityLogicalName, join.FromAttribute, join.ToAttribute, JoinOperator.Inner);
             }
             else
             {
-                expression.Criteria.AddCondition(condition.AttributeName, condition.Operator, condition.Value);
+                if (!linksByAlias.TryGetValue(normalizedFromSource, out var parentLink))
+                {
+                    throw new InvalidOperationException($"Unknown JOIN source '{join.FromEntity}'.");
+                }
+
+                link = parentLink.AddLink(join.EntityLogicalName, join.FromAttribute, join.ToAttribute, JoinOperator.Inner);
             }
+
+            link.EntityAlias = join.Alias;
+            linksByAlias[join.Alias] = link;
+            sourceToAlias[join.Alias] = join.Alias;
+            sourceToAlias[join.EntityLogicalName] = join.Alias;
+
+            if (query.SelectAllColumns)
+            {
+                link.Columns = new ColumnSet(true);
+                continue;
+            }
+
+            var linkColumns = query.SelectedColumns
+                .Where(column => string.Equals(column.SourceEntity, join.Alias, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(column.SourceEntity, join.EntityLogicalName, StringComparison.OrdinalIgnoreCase))
+                .Select(column => column.AttributeName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            link.Columns = linkColumns.Length == 0
+                ? new ColumnSet(false)
+                : new ColumnSet(linkColumns);
+        }
+
+        foreach (var condition in query.Conditions)
+        {
+            if (!string.IsNullOrWhiteSpace(condition.EntityName)
+                && !string.Equals(condition.EntityName, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(query.BaseAlias) || !string.Equals(condition.EntityName, query.BaseAlias, StringComparison.OrdinalIgnoreCase)))
+            {
+                var link = FindLinkEntity(expression, sourceToAlias, condition.EntityName);
+                AddCondition(link.LinkCriteria, condition.AttributeName, condition.Operator, condition.Value);
+                continue;
+            }
+
+            AddCondition(expression.Criteria, condition.AttributeName, condition.Operator, condition.Value);
         }
 
         foreach (var orderBy in query.OrderBy)
         {
+            if (!string.IsNullOrWhiteSpace(orderBy.EntityName)
+                && !string.Equals(orderBy.EntityName, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(query.BaseAlias) || !string.Equals(orderBy.EntityName, query.BaseAlias, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!sourceToAlias.TryGetValue(orderBy.EntityName, out var alias))
+                {
+                    throw new InvalidOperationException($"Unknown ORDER BY source '{orderBy.EntityName}'.");
+                }
+
+                expression.Orders.Add(new OrderExpression(orderBy.AttributeName, orderBy.Descending ? OrderType.Descending : OrderType.Ascending)
+                {
+                    EntityName = alias
+                });
+                continue;
+            }
+
             expression.AddOrder(orderBy.AttributeName, orderBy.Descending ? OrderType.Descending : OrderType.Ascending);
         }
 
         var result = connection.RetrieveMultiple(expression);
         var rows = result.Entities
-            .Select(entity => new FastSearchRow(entity.Id.ToString("D", CultureInfo.InvariantCulture), MapRowValues(entity, query)))
+            .Select(entity => new FastSearchRow(entity.Id.ToString("D", CultureInfo.InvariantCulture), MapRowValues(entity, query, sourceToAlias)))
             .ToArray();
 
         int? totalRecordCount = result.TotalRecordCount >= 0 ? result.TotalRecordCount : null;
@@ -65,7 +146,53 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
             totalPageCount));
     }
 
-    private static IReadOnlyDictionary<string, string> MapRowValues(Entity entity, FastSearchQuery query)
+    private static LinkEntity FindLinkEntity(QueryExpression expression, IReadOnlyDictionary<string, string> sourceToAlias, string source)
+    {
+        if (!sourceToAlias.TryGetValue(source, out var alias))
+        {
+            throw new InvalidOperationException($"Unknown source '{source}'.");
+        }
+
+        var link = FindLinkEntityRecursive(expression.LinkEntities, alias);
+        if (link is null)
+        {
+            throw new InvalidOperationException($"Unknown joined source '{source}'.");
+        }
+
+        return link;
+    }
+
+    private static LinkEntity? FindLinkEntityRecursive(IEnumerable<LinkEntity> links, string alias)
+    {
+        foreach (var link in links)
+        {
+            if (string.Equals(link.EntityAlias, alias, StringComparison.OrdinalIgnoreCase))
+            {
+                return link;
+            }
+
+            var nested = FindLinkEntityRecursive(link.LinkEntities, alias);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
+    private static void AddCondition(FilterExpression criteria, string attributeName, ConditionOperator conditionOperator, object? value)
+    {
+        if (value is null)
+        {
+            criteria.AddCondition(attributeName, conditionOperator);
+            return;
+        }
+
+        criteria.AddCondition(attributeName, conditionOperator, value);
+    }
+
+    private static IReadOnlyDictionary<string, string> MapRowValues(Entity entity, FastSearchQuery query, IReadOnlyDictionary<string, string> sourceToAlias)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -81,7 +208,21 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations
 
         foreach (var column in query.SelectedColumns)
         {
-            values[column] = entity.Attributes.TryGetValue(column, out var attributeValue)
+            var attributeKey = column.AttributeName;
+            if (!string.IsNullOrWhiteSpace(column.SourceEntity)
+                && !string.Equals(column.SourceEntity, query.EntityLogicalName, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(query.BaseAlias) || !string.Equals(column.SourceEntity, query.BaseAlias, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!sourceToAlias.TryGetValue(column.SourceEntity, out var alias))
+                {
+                    values[column.OutputName] = string.Empty;
+                    continue;
+                }
+
+                attributeKey = $"{alias}.{column.AttributeName}";
+            }
+
+            values[column.OutputName] = entity.Attributes.TryGetValue(attributeKey, out var attributeValue)
                 ? FormatValue(attributeValue)
                 : string.Empty;
         }

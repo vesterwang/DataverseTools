@@ -2,6 +2,8 @@ using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
 using DataverseTools.Core.Abstractions;
 using Microsoft.PowerPlatform.Dataverse.Client;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -65,6 +67,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
             int defaultPageSize,
             CancellationToken cancellationToken)
         {
+                        var metadataCache = new MetadataCache();
             var port = GetAvailablePort();
             var baseUrl = $"http://127.0.0.1:{port}/";
 
@@ -105,7 +108,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     break;
                 }
 
-                shouldStop = await HandleRequestAsync(httpContext, connection, operations, environmentName, environmentUrl, defaultPageSize, cancellationToken);
+                shouldStop = await HandleRequestAsync(httpContext, connection, operations, metadataCache, environmentName, environmentUrl, defaultPageSize, cancellationToken);
             }
 
             return 0;
@@ -115,6 +118,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
             HttpListenerContext context,
             ServiceClient connection,
             IFastSearchOperations operations,
+                        MetadataCache metadataCache,
           string environmentName,
           string? environmentUrl,
             int defaultPageSize,
@@ -127,6 +131,22 @@ public sealed class OpenFastSearchCommand : IToolCommand
             {
                 var html = BuildHtml(defaultPageSize, environmentName, environmentUrl);
                 await WriteTextAsync(context.Response, html, "text/html; charset=utf-8", HttpStatusCode.OK);
+                return false;
+            }
+
+            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                && path.Equals("/api/metadata", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var metadata = await metadataCache.GetAsync(connection, cancellationToken);
+                    await WriteJsonAsync(context.Response, MetadataResponse.Succeeded(metadata.Tables, metadata.FieldsByTable), HttpStatusCode.OK);
+                }
+                catch (Exception ex)
+                {
+                    await WriteJsonAsync(context.Response, MetadataResponse.Failed(ex.Message), HttpStatusCode.OK);
+                }
+
                 return false;
             }
 
@@ -278,11 +298,99 @@ public sealed class OpenFastSearchCommand : IToolCommand
             return reader.ReadToEnd();
         }
 
+        private sealed class MetadataCache
+        {
+            private readonly SemaphoreSlim gate = new(1, 1);
+            private MetadataSnapshot? snapshot;
+
+            public async Task<MetadataSnapshot> GetAsync(ServiceClient connection, CancellationToken cancellationToken)
+            {
+                if (snapshot is not null)
+                {
+                    return snapshot;
+                }
+
+                await gate.WaitAsync(cancellationToken);
+                try
+                {
+                    if (snapshot is not null)
+                    {
+                        return snapshot;
+                    }
+
+                    var response = (RetrieveAllEntitiesResponse)connection.Execute(new RetrieveAllEntitiesRequest
+                    {
+                        EntityFilters = EntityFilters.Entity | EntityFilters.Attributes,
+                        RetrieveAsIfPublished = true
+                    });
+
+                    var entities = response.EntityMetadata ?? [];
+                    var tables = entities
+                        .Select(entity => entity.LogicalName)
+                        .Where(name => !string.IsNullOrWhiteSpace(name))
+                        .Select(name => name!)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+
+                    var fieldsByTable = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entity in entities)
+                    {
+                        var logicalName = entity.LogicalName;
+                        if (string.IsNullOrWhiteSpace(logicalName))
+                        {
+                            continue;
+                        }
+
+                        var fields = (entity.Attributes ?? [])
+                            .Select(attribute => attribute.LogicalName)
+                            .Where(name => !string.IsNullOrWhiteSpace(name))
+                            .Select(name => name!)
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                            .ToArray();
+
+                        fieldsByTable[logicalName] = fields;
+                    }
+
+                    snapshot = new MetadataSnapshot(tables, fieldsByTable);
+                    return snapshot;
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }
+        }
+
+        private sealed record MetadataSnapshot(
+            IReadOnlyList<string> Tables,
+            IReadOnlyDictionary<string, IReadOnlyList<string>> FieldsByTable);
+
         private sealed record SearchRequest(
             string Query,
             int PageNumber,
             int? PageSize,
             string? PagingCookie);
+
+        private sealed record MetadataResponse(
+            bool Success,
+            string? Error,
+            IReadOnlyList<string> Tables,
+            IReadOnlyDictionary<string, IReadOnlyList<string>> FieldsByTable)
+        {
+            public static MetadataResponse Succeeded(
+                IReadOnlyList<string> tables,
+                IReadOnlyDictionary<string, IReadOnlyList<string>> fieldsByTable)
+            {
+                return new MetadataResponse(true, null, tables, fieldsByTable);
+            }
+
+            public static MetadataResponse Failed(string error)
+            {
+                return new MetadataResponse(false, error, [], new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase));
+            }
+        }
 
         private sealed record SearchResponse(
             bool Success,

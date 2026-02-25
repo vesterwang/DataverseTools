@@ -16,12 +16,20 @@
     #paginationContainer { margin-top: 8px; }
     #meta { margin-top: 8px; font-size: 12px; color: #4b5563; }
     #error { margin-top: 10px; color: #b91c1c; white-space: pre-wrap; }
+    #progressContainer { margin-top: 10px; display: none; }
+    #progressTrack { width: 100%; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+    #progressBar { width: 35%; height: 100%; background: #2563eb; border-radius: 999px; animation: progressSlide 1s ease-in-out infinite; }
+    #progressText { margin-top: 6px; font-size: 12px; color: #4b5563; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
     th, td { border: 1px solid #d1d5db; padding: 6px; text-align: left; vertical-align: top; }
     th { background: #f3f4f6; cursor: pointer; user-select: none; }
     th.link-col, td.link-col { width: 36px; text-align: center; }
     th.link-col { cursor: default; }
     a.row-link { text-decoration: none; font-size: 14px; }
+    @keyframes progressSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(320%); }
+    }
   </style>
 </head>
 <body>
@@ -36,6 +44,10 @@
     <button id="newBtn">New Query</button>
     <button id="exportBtn">Export CSV</button>
     <button id="closeBtn">Close</button>
+  </div>
+  <div id="progressContainer">
+    <div id="progressTrack"><div id="progressBar"></div></div>
+    <div id="progressText">Processing...</div>
   </div>
   <div id="error"></div>
   <table id="resultsTable"></table>
@@ -55,6 +67,7 @@
     let monacoEditor = null;
     let shutdownRequested = false;
     const environmentUrl = __ENVIRONMENT_URL_JSON__;
+    let busyCount = 0;
 
     const state = {
       query: '',
@@ -68,7 +81,36 @@
       knownFieldsByTable: {}
     };
 
+    initializeMetadata();
     initializeQueryEditor();
+
+    async function initializeMetadata() {
+      try {
+        const response = await fetch('/api/metadata', { method: 'GET' });
+        const data = await response.json();
+        if (!data.success) {
+          return;
+        }
+
+        (data.tables || []).forEach(table => {
+          if (table) {
+            state.knownTables.add(table.toLowerCase());
+          }
+        });
+
+        const fieldsByTable = data.fieldsByTable || {};
+        Object.keys(fieldsByTable).forEach(table => {
+          const normalizedTable = table.toLowerCase();
+          state.knownFieldsByTable[normalizedTable] = state.knownFieldsByTable[normalizedTable] || new Set();
+          (fieldsByTable[table] || []).forEach(field => {
+            if (field) {
+              state.knownFieldsByTable[normalizedTable].add(field);
+            }
+          });
+        });
+      } catch {
+      }
+    }
 
     function initializeQueryEditor() {
       const fallbackTextarea = document.getElementById('query');
@@ -103,14 +145,15 @@
             });
 
             const keywordSuggestions = [
-              'FROM', 'SELECT', 'WHERE', 'ORDER BY', 'ASC', 'DESC', 'AND', 'OR', 'LIKE', 'NULL'
+              'FROM', 'SELECT', 'INNER JOIN', 'ON', 'AS', 'WHERE', 'ORDER BY', 'ASC', 'DESC', 'AND', 'OR', 'LIKE', 'NULL'
             ].map(keyword => ({
               label: keyword,
               kind: monaco.languages.CompletionItemKind.Keyword,
               insertText: keyword
             }));
 
-            const activeTable = detectActiveTable(textUntilPosition);
+            const activeSources = getActiveSources(textUntilPosition);
+            const sourceQualifier = detectSourceQualifier(textUntilPosition);
             const tableSuggestions = Array.from(state.knownTables)
               .sort((a, b) => a.localeCompare(b))
               .map(table => ({
@@ -119,22 +162,24 @@
                 insertText: table
               }));
 
-            const fieldSuggestions = activeTable && state.knownFieldsByTable[activeTable]
-              ? Array.from(state.knownFieldsByTable[activeTable])
-                  .sort((a, b) => a.localeCompare(b))
-                  .map(field => ({
-                    label: field,
-                    kind: monaco.languages.CompletionItemKind.Field,
-                    insertText: field
-                  }))
-              : [];
+            const sourceSuggestions = activeSources
+              .map(source => source.name)
+              .filter((value, index, array) => array.indexOf(value) === index)
+              .sort((a, b) => a.localeCompare(b))
+              .map(name => ({
+                label: name,
+                kind: monaco.languages.CompletionItemKind.Variable,
+                insertText: name
+              }));
+
+            const fieldSuggestions = buildFieldSuggestions(activeSources, sourceQualifier);
 
             const context = detectCompletionContext(textUntilPosition);
             let suggestions = keywordSuggestions;
-            if (context === 'from') {
+            if (context === 'from' || context === 'join') {
               suggestions = [...tableSuggestions, ...keywordSuggestions];
-            } else if (context === 'select' || context === 'where' || context === 'order') {
-              suggestions = [...fieldSuggestions, ...keywordSuggestions, ...tableSuggestions];
+            } else if (context === 'select' || context === 'where' || context === 'order' || context === 'on') {
+              suggestions = [...fieldSuggestions, ...sourceSuggestions, ...keywordSuggestions, ...tableSuggestions];
             }
 
             return { suggestions };
@@ -162,24 +207,100 @@
       document.getElementById('query').value = value;
     }
 
-    function detectActiveTable(text) {
-      const fromFirst = text.match(/\bFROM\s+([A-Za-z0-9_]+)/i);
+    function getActiveSources(text) {
+      const sources = [];
+
+      const fromFirst = text.match(/\bFROM\s+([A-Za-z0-9_]+)(?:\s+(?:AS\s+)?([A-Za-z0-9_]+))?/i);
       if (fromFirst && fromFirst[1]) {
-        return fromFirst[1].toLowerCase();
+        const table = fromFirst[1].toLowerCase();
+        const alias = fromFirst[2] ? fromFirst[2].toLowerCase() : table;
+        sources.push({ table, name: alias });
+        if (alias !== table) {
+          sources.push({ table, name: table });
+        }
       }
 
-      const selectFirst = text.match(/\bSELECT\b[\s\S]*?\bFROM\s+([A-Za-z0-9_]+)/i);
-      if (selectFirst && selectFirst[1]) {
-        return selectFirst[1].toLowerCase();
+      const joinMatches = text.matchAll(/\bINNER\s+JOIN\s+([A-Za-z0-9_]+)(?:\s+(?:AS\s+)?([A-Za-z0-9_]+))?/ig);
+      for (const match of joinMatches) {
+        if (match[1]) {
+          const table = match[1].toLowerCase();
+          const alias = match[2] ? match[2].toLowerCase() : table;
+          sources.push({ table, name: alias });
+        }
       }
 
-      return null;
+      if (sources.length === 0) {
+        const selectFirst = text.match(/\bSELECT\b[\s\S]*?\bFROM\s+([A-Za-z0-9_]+)/i);
+        if (selectFirst && selectFirst[1]) {
+          sources.push({ table: selectFirst[1].toLowerCase(), name: selectFirst[1].toLowerCase() });
+        }
+      }
+
+      const unique = [];
+      const seen = new Set();
+      sources.forEach(source => {
+        const key = `${source.table}|${source.name}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          unique.push(source);
+        }
+      });
+
+      return unique;
+    }
+
+    function buildFieldSuggestions(activeSources, sourceQualifier) {
+      const seen = new Set();
+      const suggestions = [];
+
+      activeSources
+        .filter(source => !sourceQualifier || source.name === sourceQualifier)
+        .forEach(source => {
+        const fields = Array.from(state.knownFieldsByTable[source.table] || []);
+        fields.sort((a, b) => a.localeCompare(b)).forEach(field => {
+          const unqualifiedKey = field.toLowerCase();
+          if (!seen.has(unqualifiedKey)) {
+            seen.add(unqualifiedKey);
+            suggestions.push({
+              label: field,
+              kind: monaco.languages.CompletionItemKind.Field,
+              insertText: field
+            });
+          }
+
+          const qualifiedLabel = `${source.name}.${field}`;
+          const qualifiedKey = qualifiedLabel.toLowerCase();
+          if (!seen.has(qualifiedKey)) {
+            seen.add(qualifiedKey);
+            suggestions.push({
+              label: qualifiedLabel,
+              kind: monaco.languages.CompletionItemKind.Field,
+              insertText: qualifiedLabel
+            });
+          }
+        });
+      });
+
+      return suggestions;
+    }
+
+    function detectSourceQualifier(text) {
+      const match = text.match(/([A-Za-z0-9_]+)\.[A-Za-z0-9_]*$/i);
+      return match && match[1] ? match[1].toLowerCase() : null;
     }
 
     function detectCompletionContext(text) {
       const normalized = text.toUpperCase();
       if (/\bFROM\s+[A-Z0-9_]*$/i.test(normalized)) {
         return 'from';
+      }
+
+      if (/\bINNER\s+JOIN\s+[A-Z0-9_]*$/i.test(normalized)) {
+        return 'join';
+      }
+
+      if (/\bON\s+[A-Z0-9_\.\s=]*$/i.test(normalized)) {
+        return 'on';
       }
 
       const tail = normalized.slice(-100);
@@ -199,26 +320,28 @@
     }
 
     document.getElementById('searchBtn').addEventListener('click', async () => {
-      clearError();
-      const query = getQueryText().trim();
-      const pageSize = parseInt(document.getElementById('pageSize').value, 10);
-      if (!query) {
-        setError('Query is required.');
-        return;
-      }
+      await withBusy('Searching...', async () => {
+        clearError();
+        const query = getQueryText().trim();
+        const pageSize = parseInt(document.getElementById('pageSize').value, 10);
+        if (!query) {
+          setError('Query is required.');
+          return;
+        }
 
-      state.query = query;
-      state.pageSize = Number.isFinite(pageSize) ? pageSize : __DEFAULT_PAGE_SIZE__;
-      state.pages = [];
-      state.currentIndex = -1;
-      state.sortColumn = null;
-      state.sortDirection = 'asc';
+        state.query = query;
+        state.pageSize = Number.isFinite(pageSize) ? pageSize : __DEFAULT_PAGE_SIZE__;
+        state.pages = [];
+        state.currentIndex = -1;
+        state.sortColumn = null;
+        state.sortDirection = 'asc';
 
-      const page = await fetchPage(1, null);
-      if (!page) return;
-      state.pages.push(page);
-      state.currentIndex = 0;
-      renderCurrent();
+        const page = await fetchPage(1, null);
+        if (!page) return;
+        state.pages.push(page);
+        state.currentIndex = 0;
+        renderCurrent();
+      });
     });
 
     document.getElementById('newBtn').addEventListener('click', () => {
@@ -273,41 +396,43 @@
     });
 
     document.getElementById('exportBtn').addEventListener('click', async () => {
-      if (state.currentIndex < 0 || state.pages.length === 0) {
-        setError('No search result to export.');
-        return;
-      }
+      await withBusy('Exporting CSV...', async () => {
+        if (state.currentIndex < 0 || state.pages.length === 0) {
+          setError('No search result to export.');
+          return;
+        }
 
-      clearError();
+        clearError();
 
-      const loadedAll = await ensureAllPagesLoaded();
-      if (!loadedAll) {
-        return;
-      }
+        const loadedAll = await ensureAllPagesLoaded();
+        if (!loadedAll) {
+          return;
+        }
 
-      const allRows = state.pages.flatMap(page => page.rows || []);
-      const rows = getSortedRows(allRows);
-      if (!rows || rows.length === 0) {
-        setError('No search result to export.');
-        return;
-      }
+        const allRows = state.pages.flatMap(page => page.rows || []);
+        const rows = getSortedRows(allRows);
+        if (!rows || rows.length === 0) {
+          setError('No search result to export.');
+          return;
+        }
 
-      const columns = Object.keys(rows[0].values || {});
-      const csvLines = [columns.map(escapeCsv).join(',')];
-      rows.forEach(row => {
-        csvLines.push(columns.map(column => escapeCsv((row.values || {})[column] ?? '')).join(','));
+        const columns = Object.keys(rows[0].values || {});
+        const csvLines = [columns.map(escapeCsv).join(',')];
+        rows.forEach(row => {
+          csvLines.push(columns.map(column => escapeCsv((row.values || {})[column] ?? '')).join(','));
+        });
+
+        const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        link.href = url;
+        link.download = `fastsearch-${state.entity || 'result'}-all-${timestamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
       });
-
-      const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      link.href = url;
-      link.download = `fastsearch-${state.entity || 'result'}-all-${timestamp}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
     });
 
     document.getElementById('closeBtn').addEventListener('click', async () => {
@@ -343,9 +468,6 @@
         const normalizedTable = state.entity.toLowerCase();
         state.knownTables.add(normalizedTable);
         state.knownFieldsByTable[normalizedTable] = state.knownFieldsByTable[normalizedTable] || new Set();
-        if (data.rows && data.rows.length > 0) {
-          Object.keys(data.rows[0].values || {}).forEach(column => state.knownFieldsByTable[normalizedTable].add(column));
-        }
       }
 
       return data;
@@ -443,6 +565,40 @@
 
     function setError(message) {
       document.getElementById('error').textContent = message || '';
+    }
+
+    function setButtonsDisabled(disabled) {
+      document.querySelectorAll('button').forEach(button => {
+        button.disabled = disabled;
+      });
+    }
+
+    function showProgress(message) {
+      document.getElementById('progressText').textContent = message || 'Processing...';
+      document.getElementById('progressContainer').style.display = 'block';
+    }
+
+    function hideProgress() {
+      document.getElementById('progressContainer').style.display = 'none';
+      document.getElementById('progressText').textContent = 'Processing...';
+    }
+
+    async function withBusy(message, operation) {
+      if (busyCount === 0) {
+        setButtonsDisabled(true);
+        showProgress(message);
+      }
+
+      busyCount++;
+      try {
+        await operation();
+      } finally {
+        busyCount = Math.max(0, busyCount - 1);
+        if (busyCount === 0) {
+          hideProgress();
+          setButtonsDisabled(false);
+        }
+      }
     }
 
     function clearError() {
