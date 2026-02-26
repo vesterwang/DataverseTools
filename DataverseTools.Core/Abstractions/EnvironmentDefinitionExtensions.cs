@@ -4,9 +4,15 @@ public static class EnvironmentDefinitionExtensions
 {
     public static string GetDisplayUrl(this EnvironmentDefinition environment)
     {
+        // Check for both "Url" and "ServiceUri" since connection strings are normalized to use "ServiceUri"
         if (TryGetConnectionStringValue(environment.ConnectionString, "Url", out var url))
         {
             return url;
+        }
+
+        if (TryGetConnectionStringValue(environment.ConnectionString, "ServiceUri", out var serviceUri))
+        {
+            return serviceUri;
         }
 
         return "<url unavailable>";
