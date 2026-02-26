@@ -8,6 +8,7 @@ public sealed class AddEnvironmentCommand : IToolCommand
     public string Name => "Add-Environment";
     public string Description => "Adds or updates an environment in local configuration.";
     public string Usage => "Usage: Add-Environment -Name <name> -ConnectionString <value>";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Name", Required = true)]
     [CommandArgument("ConnectionString", Required = true)]

@@ -13,6 +13,7 @@ public sealed class CompareMetadataCommand : IToolCommand
     public string Name => "Compare-Metadata";
     public string Description => "Compares metadata for an object between two environments.";
     public string Usage => "Usage: Compare-Metadata -Object <entity|optionset|webresource|securityrole|environmentvariable> -Name <logicalName> -Source <name> -Target <name>";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument(
         "Object",

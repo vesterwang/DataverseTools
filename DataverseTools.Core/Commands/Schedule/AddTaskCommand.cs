@@ -8,6 +8,7 @@ public sealed class AddTaskCommand : IToolCommand
     public string Name => "Add-Task";
     public string Description => "Schedules a command to run in the background.";
     public string Usage => "Usage: Add-Task -Command <commandLine> [-Name <taskName>] [-RunAt <dateTime>] [-DelaySeconds <seconds>] [-IntervalMinutes <minutes>]";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Command", Required = true)]
     [CommandArgument("Name")]

@@ -7,6 +7,7 @@ public sealed class UseEnvironmentCommand : IToolCommand
     public string Name => "Use-Environment";
     public string Description => "Sets active environment and saves it as default.";
     public string Usage => "Usage: Use-Environment -Name <name>";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Name", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)

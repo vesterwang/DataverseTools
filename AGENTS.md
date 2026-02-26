@@ -1,98 +1,63 @@
-# AGENTS.md - DataverseTools Contributor Rules (Compact)
+# AI Contributor Rules
 
-Mandatory rules for AI/coding agents in this repo. If any rule conflicts with a direct user request, ask for confirmation first.
+Mandatory rules for AI agents working in this repository.
 
-## 1. Scope
-Applies to:
-- `DataverseTools.Core`
-- `DataverseTools.Cli`
-- `DataverseTools.Tests`
-- `DataverseTools.Plugin.Sample`
-- `DataverseTools.Plugin.Tests`
-- `README.md`
-- `docs/*`
+## Command Implementation
 
-## 2. Command Quality Rules (All Commands)
-For built-in and plugin commands:
-- Use PowerShell-style names: `Verb-Noun`.
-- Implement `IToolCommand`.
-- Validate required args and print a clear `Usage:` line on missing/invalid input.
-- Return `0` on success, non-zero on failure.
-- Keep output concise/actionable.
-- No hidden side effects in read/list commands.
+**All commands must:**
+- Use PowerShell-style names: `Verb-Noun`
+- Implement `IToolCommand`
+- Validate args and print `Usage:` line if missing/invalid
+- Return `0` on success, non-zero on failure
+- Keep output concise
 
-Built-in specifics (`DataverseTools.Core/Commands/*`):
-- Use `context.GetRequiredActiveEnvironment()` for env-required actions.
-- Use `context.ConfigurationStore.SaveAsync(...)` for persisted config writes.
+**Built-in commands** (`DataverseTools.Core/Commands/<Category>/`):
+- Use `context.GetRequiredActiveEnvironment()` for env-required actions
+- Use `context.ConfigurationStore.SaveAsync(...)` for config persistence
+- Auto-discovered by namespace/folder pattern
 
-Plugin specifics (`DataverseTools.Plugin.*`):
-- Keep code in plugin projects, not `DataverseTools.Core/Commands`.
-- Expose commands via `IToolModule` or type-based `IToolCommand` discovery.
-- Use `Category = "Plugin"` only when explicitly required; otherwise keep namespace-derived behavior.
-- Use `await context.GetOrCreateConnectionAsync(cancellationToken)` for Dataverse access.
-- Keep plugin behavior isolated from built-in runtime/registration behavior.
+**Plugin commands** (`DataverseTools.Plugin.*/Commands/`):
+- Expose via `IToolModule.GetCommands()` or type discovery
+- Use `await context.GetOrCreateConnectionAsync(cancellationToken)` for Dataverse access
+- Keep isolated from built-in runtime
+- **Never modify files in `DataverseTools.Core/` folder**
 
-## 3. Placement and Discovery
-- Built-in commands: `DataverseTools.Core/Commands/<Category>/`.
-- Preserve namespace patterns used for category resolution/discovery.
-- Plugin commands: plugin project folders (for example `DataverseTools.Plugin.Sample/Commands/...`).
-- Follow plugin discovery conventions in `docs/EXTENDING.md`.
+## Testing (Required)
 
-## 4. Tests (Required for Behavior Changes)
-Any behavior change requires tests. For command additions/changes, cover:
-- success path
-- validation path (missing/invalid input)
-- at least one failure/error path
+For any command change, add tests covering:
+- Success path
+- Validation/missing args
+- Failure scenario
 
-Locations:
-- Core/runtime: `DataverseTools.Tests`
-- Plugin behavior: `DataverseTools.Plugin.Tests`
+Location: `DataverseTools.Tests` or `DataverseTools.Plugin.Tests`
 
-## 5. Docs (Required for User-Facing Changes)
-- User-facing command behavior changes: update `README.md` with usage + at least one example.
-- Extensibility/plugin behavior changes: update `docs/EXTENDING.md`.
-- If docs are not updated, state why in final response.
+## Documentation (Required)
 
-## 6. Verification Before Completion
-Run:
+- Command behavior → update `README.md` with usage example
+- Plugin/extensibility → update `docs/EXTENDING.md`
 
-```powershell
-dotnet build DataverseTools.sln
-dotnet test DataverseTools.sln
-```
+## Verification Workflow
 
-If build/tests fail or cannot run, report:
-- what was run
-- exact failure area
-- impact on confidence
+1. Read existing code/tests
+2. Implement minimal change
+3. Add/update tests
+4. Update docs
+5. Run:
+   ```powershell
+   dotnet build DataverseTools.sln
+   dotnet test DataverseTools.sln
+   ```
+6. Report: files changed, test results, docs updated
 
-## 7. Change Discipline
-- Avoid unrelated refactors.
-- Do not edit generated outputs unless explicitly requested.
-- Do not commit secrets/credentials.
-- Prefer small, reviewable diffs.
-- Preserve backward compatibility unless breaking changes are explicitly requested.
+## Final Response
 
-## 8. Final Response Requirements
-For code changes, include:
-- files changed
-- behavior summary
-- tests added/updated
-- build/test results
-- docs updated (or explicit reason not needed)
+Include:
+- Files changed with paths
+- What changed
+- Test results
+- Doc updates (or why not needed)
 
-For code reviews, list findings first by severity with file references.
+## References
 
-## 9. Preferred Workflow
-1. Read related command/runtime/tests.
-2. Implement minimal correct change.
-3. Add/update tests.
-4. Update docs.
-5. Build and test solution.
-6. Report with explicit file paths.
-
-## 10. Reference Docs
-- `.github/copilot-instructions.md`
-- `docs/AI_COMMAND_WORKFLOW.md`
-- `docs/EXTENDING.md`
-- `agent.md`
+- `docs/AI_COMMAND_WORKFLOW.md` - prompt templates for users
+- `docs/EXTENDING.md` - extensibility guide

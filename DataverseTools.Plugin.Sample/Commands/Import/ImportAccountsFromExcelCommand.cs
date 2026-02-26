@@ -1,3 +1,4 @@
+using DataverseTools.Core.Data;
 using DataverseTools.Core.Excel;
 using DataverseTools.Core.Import;
 using DataverseTools.Core.Runtime;
@@ -92,7 +93,7 @@ public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommand
         return Task.FromResult(account);
     }
 
-    protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient)
+    protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient, ListRow row)
     {
         if (!useUpsertByAccountNumber)
         {

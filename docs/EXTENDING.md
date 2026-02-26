@@ -23,6 +23,9 @@ public sealed class CustomModule : IToolModule
     {
         public string Name => "Get-Hello";
         public string Description => "Example command.";
+        public string Usage => "Usage: Get-Hello";
+        public bool SuppressProgressIndicator => false;
+        public bool RequiresActiveEnvironment => true;
 
         public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {
@@ -59,6 +62,9 @@ public sealed class GetPluginHealthCommand : IToolCommand
 {
     public string Name => "Get-PluginHealth";
     public string Description => "Checks plugin wiring and active environment selection.";
+    public string Usage => "Usage: Get-PluginHealth";
+    public bool SuppressProgressIndicator => false;  // Show progress for long operations (default)
+    public bool RequiresActiveEnvironment => true;   // Command needs environment connection (default)
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
@@ -142,6 +148,21 @@ To add plugin-specific arguments, override `ExecuteAsync(...)`, add extra `[Comm
 Implement row mapping in:
 
 - `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
+
+## IToolCommand properties
+
+When implementing `IToolCommand`, you can control command behavior using these properties:
+
+- **`SuppressProgressIndicator`** (default: `false`) - Set to `true` for UI commands or quick operations that shouldn't show elapsed time progress messages. Example: `Open-FastSearch`, `Open-MetadataExplorer`.
+
+- **`RequiresActiveEnvironment`** (default: `true`) - Set to `false` for commands that don't need a Dataverse environment connection. The runtime skips the environment banner for these commands. Example: `Get-Command`, `Get-Environment`, `Add-Environment`, `Use-Environment`.
+
+Example:
+
+```csharp
+public bool SuppressProgressIndicator => true;    // Don't show progress for UI commands
+public bool RequiresActiveEnvironment => false;   // This command doesn't need an environment
+```
 
 ## Early-bound inspection
 

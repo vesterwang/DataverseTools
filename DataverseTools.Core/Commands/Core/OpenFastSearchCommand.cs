@@ -582,6 +582,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
     public string Name => "Open-FastSearch";
     public string Description => "Opens a fast-search UI for SQL-style Dataverse queries.";
     public string Usage => "Usage: Open-FastSearch";
+    public bool SuppressProgressIndicator => true;
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {

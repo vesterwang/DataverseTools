@@ -73,7 +73,7 @@ public abstract class DataverseEntityImportCommandBase
                 try
                 {
                     var entity = await MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
-                    var request = BuildImportRequest(entity, serviceClient);
+                    var request = BuildImportRequest(entity, serviceClient, row);
                     pendingRows.Add(row);
                     pendingRequests.Add(request);
                 }
@@ -114,7 +114,7 @@ public abstract class DataverseEntityImportCommandBase
         return Task.CompletedTask;
     }
 
-    protected virtual OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient)
+    protected virtual OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient, ListRow row)
     {
         return new CreateRequest
         {

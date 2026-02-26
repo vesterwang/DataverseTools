@@ -7,6 +7,7 @@ public sealed class GetCommandCommand : IToolCommand
     public string Name => "Get-Command";
     public string Description => "Lists all available commands.";
     public string Usage => "Usage: Get-Command [-Category <name>]";
+    public bool RequiresActiveEnvironment => false;
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
