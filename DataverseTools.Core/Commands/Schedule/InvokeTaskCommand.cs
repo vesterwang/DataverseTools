@@ -8,6 +8,7 @@ public sealed class InvokeTaskCommand : IToolCommand
     public string Name => "Invoke-Task";
     public string Description => "Executes a scheduled task immediately.";
     public string Usage => "Usage: Invoke-Task -Id <taskId>";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Id", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)

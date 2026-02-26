@@ -494,6 +494,8 @@ public sealed class GetPluginHealthCommand : IToolCommand
     public string Name => "Get-PluginHealth";
     public string Description => "Checks plugin wiring and active environment selection.";
     public string Usage => "Usage: Get-PluginHealth";
+    public bool SuppressProgressIndicator => false;  // Show progress for long operations (default)
+    public bool RequiresActiveEnvironment => true;   // Command needs an environment connection (default)
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
@@ -509,6 +511,11 @@ public sealed class GetPluginHealthCommand : IToolCommand
     }
 }
 ```
+
+Command properties:
+
+- **`SuppressProgressIndicator`** - Set to `true` for UI commands or quick operations that shouldn't show elapsed time messages. Default: `false`.
+- **`RequiresActiveEnvironment`** - Set to `false` for commands that don't need a Dataverse environment (e.g., `Get-Command`, `Add-Environment`). Default: `true`.
 
 3. Build and deploy plugin DLL:
 

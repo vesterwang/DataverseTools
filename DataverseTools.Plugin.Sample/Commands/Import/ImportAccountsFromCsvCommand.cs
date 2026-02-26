@@ -1,4 +1,5 @@
 using DataverseTools.Core.Csv;
+using DataverseTools.Core.Data;
 using DataverseTools.Core.Import;
 using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
@@ -92,7 +93,7 @@ public sealed class ImportAccountsFromCsvCommand : DataverseCsvImportCommandBase
         return Task.FromResult(account);
     }
 
-    protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient)
+    protected override OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient, ListRow row)
     {
         if (!useUpsertByAccountNumber)
         {

@@ -7,28 +7,6 @@ namespace DataverseTools.Core.Runtime;
 
 public sealed class CommandRuntime : IAsyncDisposable
 {
-    private static readonly HashSet<string> NonTargetingCommands = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Get-Command",
-        "Get-Environment",
-        "Add-Environment",
-        "Use-Environment",
-        "Compare-Metadata",
-        "Deploy-Solution",
-        "Invoke-Batch",
-        "Add-Task",
-        "Get-Task",
-        "Cancel-Task",
-        "Invoke-Task",
-        "Remove-Task"
-    };
-
-    private static readonly HashSet<string> NoProgressIndicatorCommands = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Open-FastSearch",
-        "Open-MetadataExplorer"
-    };
-
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
     private readonly CommandContext context;
     private readonly HashSet<string> disabledCommands;
@@ -150,7 +128,7 @@ public sealed class CommandRuntime : IAsyncDisposable
 
             await WriteTargetEnvironmentAsync(resolvedCommandName);
 
-            if (NoProgressIndicatorCommands.Contains(resolvedCommandName))
+            if (command.SuppressProgressIndicator)
             {
                 return await command.ExecuteAsync(context, parseResult.Value.arguments, cancellationToken);
             }
@@ -173,7 +151,8 @@ public sealed class CommandRuntime : IAsyncDisposable
 
     private async Task WriteTargetEnvironmentAsync(string commandName)
     {
-        if (NonTargetingCommands.Contains(commandName))
+        var command = commands[commandName];
+        if (!command.RequiresActiveEnvironment)
         {
             return;
         }

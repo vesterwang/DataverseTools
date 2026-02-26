@@ -102,7 +102,7 @@ public class CommandRuntimeTests
     {
         var output = new StringWriter();
         var runtime = CreateRuntime(output: output);
-        runtime.RegisterModule(new TestCommandModule("Get-Environment", (_, _, _) => Task.FromResult(0)));
+        runtime.RegisterModule(new TestCommandModule("Get-Environment", (_, _, _) => Task.FromResult(0), requiresActiveEnvironment: false));
 
         var exitCode = await runtime.ExecuteAsync("Get-Environment", CancellationToken.None);
 
@@ -154,7 +154,7 @@ public class CommandRuntimeTests
         {
             await Task.Delay(70, cancellationToken);
             return 0;
-        }));
+        }, suppressProgressIndicator: true));
 
         var exitCode = await runtime.ExecuteAsync("Open-FastSearch", CancellationToken.None);
 
@@ -171,7 +171,7 @@ public class CommandRuntimeTests
         {
             await Task.Delay(70, cancellationToken);
             return 0;
-        }));
+        }, suppressProgressIndicator: true));
 
         var exitCode = await runtime.ExecuteAsync("Open-MetadataExplorer", CancellationToken.None);
 

@@ -8,6 +8,7 @@ public sealed class CancelTaskCommand : IToolCommand
     public string Name => "Cancel-Task";
     public string Description => "Cancels a scheduled task so it will not run again.";
     public string Usage => "Usage: Cancel-Task -Id <taskId>";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Id", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)

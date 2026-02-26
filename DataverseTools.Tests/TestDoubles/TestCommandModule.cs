@@ -2,18 +2,33 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Tests.TestDoubles;
 
-internal sealed class TestCommandModule(string commandName, Func<CommandContext, IReadOnlyDictionary<string, string>, CancellationToken, Task<int>> handler) : IToolModule
+internal sealed class TestCommandModule : IToolModule
 {
-    public IEnumerable<IToolCommand> GetCommands()
+    private readonly string commandName;
+    private readonly Func<CommandContext, IReadOnlyDictionary<string, string>, CancellationToken, Task<int>> handler;
+    private readonly bool suppressProgressIndicator;
+    private readonly bool requiresActiveEnvironment;
+
+    public TestCommandModule(string commandName, Func<CommandContext, IReadOnlyDictionary<string, string>, CancellationToken, Task<int>> handler, bool suppressProgressIndicator = false, bool requiresActiveEnvironment = true)
     {
-        yield return new DelegateCommand(commandName, handler);
+        this.commandName = commandName;
+        this.handler = handler;
+        this.suppressProgressIndicator = suppressProgressIndicator;
+        this.requiresActiveEnvironment = requiresActiveEnvironment;
     }
 
-    private sealed class DelegateCommand(string commandName, Func<CommandContext, IReadOnlyDictionary<string, string>, CancellationToken, Task<int>> handler) : IToolCommand
+    public IEnumerable<IToolCommand> GetCommands()
+    {
+        yield return new DelegateCommand(commandName, handler, suppressProgressIndicator, requiresActiveEnvironment);
+    }
+
+    private sealed class DelegateCommand(string commandName, Func<CommandContext, IReadOnlyDictionary<string, string>, CancellationToken, Task<int>> handler, bool suppressProgressIndicator, bool requiresActiveEnvironment) : IToolCommand
     {
         public string Name { get; } = commandName;
         public string Description => "test command";
         public string Usage => $"Usage: {Name}";
+        public bool SuppressProgressIndicator { get; } = suppressProgressIndicator;
+        public bool RequiresActiveEnvironment { get; } = requiresActiveEnvironment;
 
         public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
         {

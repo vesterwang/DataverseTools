@@ -778,6 +778,7 @@ public sealed class OpenMetadataExplorerCommand : IToolCommand
     public string Name => "Open-MetadataExplorer";
     public string Description => "Opens a metadata explorer UI for quickly searching Dataverse tables and columns.";
     public string Usage => "Usage: Open-MetadataExplorer";
+    public bool SuppressProgressIndicator => true;
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {

@@ -7,6 +7,7 @@ public sealed class InvokeBatchCommand : IToolCommand
     public string Name => "Invoke-Batch";
     public string Description => "Executes multiple CLI commands from a script file.";
     public string Usage => "Usage: Invoke-Batch -Path <scriptPath> [-ContinueOnError <true|false>] [-WhatIf <true|false>]";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Path", Required = true)]
     [CommandArgument("ContinueOnError", ValueType = typeof(bool))]

@@ -8,6 +8,7 @@ public sealed class GetTaskCommand : IToolCommand
     public string Name => "Get-Task";
     public string Description => "Lists scheduled tasks and their current status.";
     public string Usage => "Usage: Get-Task [-Id <taskId>] [-Status <Pending|Running|Completed|Canceled|Failed>]";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Id")]
     [CommandArgument("Status")]

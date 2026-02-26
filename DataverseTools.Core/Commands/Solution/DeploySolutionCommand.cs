@@ -20,6 +20,7 @@ public sealed class DeploySolutionCommand : IToolCommand
     public string Name => "Deploy-Solution";
     public string Description => "Deploys a solution from source environment to destination environment.";
     public string Usage => "Usage: Deploy-Solution -UniqueName <name> -Source <sourceEnv> -Destination <destinationEnv> [-Managed <true|false>] [-Path <exportZipPath>] [-OverwriteUnmanagedCustomizations <true|false>] [-PublishWorkflows <true|false>] [-HoldingSolution <true|false>]";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("UniqueName", Aliases = new[] { "Name" }, Required = true)]
     [CommandArgument("Source", Required = true)]
