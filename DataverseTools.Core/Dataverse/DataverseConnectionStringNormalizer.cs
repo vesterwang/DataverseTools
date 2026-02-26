@@ -11,6 +11,7 @@ public static class DataverseConnectionStringNormalizer
         }
 
         NormalizeForInteractiveOAuth(parsed);
+        NormalizeServiceUriParameter(parsed);
 
         var normalized = new List<string>();
         foreach (var (rawKey, value) in parsed)
@@ -18,6 +19,7 @@ public static class DataverseConnectionStringNormalizer
             var canonicalKey = rawKey switch
             {
                 "UserName" => "Username",
+                "Url" => "ServiceUri",
                 _ => rawKey
             };
 
@@ -94,5 +96,17 @@ public static class DataverseConnectionStringNormalizer
         {
             parsed.Remove("UserName");
         }
+    }
+
+    private static void NormalizeServiceUriParameter(IDictionary<string, string> parsed)
+    {
+        // Url and ServiceUri are equivalent - normalize to ServiceUri for consistency
+        if (parsed.TryGetValue("Url", out var url) && !parsed.ContainsKey("ServiceUri"))
+        {
+            parsed["ServiceUri"] = url;
+        }
+
+        // Remove Url since we've normalized to ServiceUri
+        parsed.Remove("Url");
     }
 }

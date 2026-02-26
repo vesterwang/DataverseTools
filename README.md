@@ -416,25 +416,77 @@ Update-OrganizationSetting -Name CreateSPFoldersUsingNameandGuid -Value false
 - For interactive popup auth, use loopback redirect URI: `http://localhost`.
 - If connection fails, `Connect-Environment` now prints SDK error details and missing-field hints.
 
-Example OAuth connection string:
+### Supported Authentication Types
+
+DataverseTools supports all Microsoft Dataverse authentication types. Use `Url` or `ServiceUri` interchangeably (normalized to `ServiceUri` internally).
+
+#### OAuth - Interactive Browser Login (Recommended for Development)
 
 ```text
-AuthType=OAuth;Url=https://org.crm.dynamics.com;Username=user@tenant.com;Password=***;AppId=YOUR_APP_ID;RedirectUri=app://58145B91-0C36-4500-8554-080854F2AC97;LoginPrompt=Auto
+AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=YOUR_APP_ID;RedirectUri=http://localhost;LoginPrompt=Always
 ```
 
-Popup login (no password saved):
+If `AuthType=OAuth` is used without `Password`, `ClientSecret`, or certificate thumbprint, DataverseTools automatically forces interactive popup login.
+
+#### OAuth - Username/Password (Legacy)
 
 ```text
-AuthType=OAuth;Url=https://org.crm.dynamics.com;AppId=YOUR_APP_ID;RedirectUri=http://localhost;LoginPrompt=Always
+AuthType=OAuth;Url=https://org.crm.dynamics.com;Username=user@tenant.onmicrosoft.com;Password=***;ClientId=YOUR_APP_ID;RedirectUri=http://localhost
 ```
 
-If `AuthType=OAuth` is used without `Password`, `ClientSecret`, or certificate thumbprint, DataverseTools now forces interactive popup login automatically.
-
-Recommended app auth (client secret):
+#### ClientSecret - Service Principal (Recommended for Production)
 
 ```text
-AuthType=ClientSecret;Url=https://org.crm.dynamics.com;ClientId=<app-id>;ClientSecret=<secret>;TenantId=<tenant-id>
+AuthType=ClientSecret;ServiceUri=https://org.crm.dynamics.com;ClientId=YOUR_APP_ID;ClientSecret=YOUR_SECRET;TenantId=YOUR_TENANT_ID
 ```
+
+**Requirements:**
+- Service principal registered in Entra ID (Azure AD)
+- Application user created in Dataverse with appropriate security roles
+- Client secret generated and not expired
+
+#### Certificate - Certificate-based Authentication (Recommended for Production)
+
+Using simple thumbprint:
+```text
+AuthType=Certificate;ServiceUri=https://org.crm.dynamics.com;ClientId=YOUR_APP_ID;Thumbprint=YOUR_CERT_THUMBPRINT;TenantId=YOUR_TENANT_ID
+```
+
+Using certificate store:
+```text
+AuthType=Certificate;ServiceUri=https://org.crm.dynamics.com;ClientId=YOUR_APP_ID;CertificateStoreName=My;CertificateThumbprint=YOUR_CERT_THUMBPRINT;TenantId=YOUR_TENANT_ID
+```
+
+**Requirements:**
+- Certificate installed in Windows certificate store with private key
+- Service principal configured with certificate in Entra ID
+- Application user created in Dataverse
+
+#### AD - Active Directory (On-premises only)
+
+```text
+AuthType=AD;Url=http://onprem-server:5555/OrgName;Domain=CONTOSO;Username=serviceaccount;Password=YOUR_PASSWORD
+```
+
+**For integrated Windows authentication (current user):**
+```text
+AuthType=AD;Url=http://onprem-server:5555/OrgName
+```
+
+#### IFD - Internet-Facing Deployment (On-premises only)
+
+```text
+AuthType=IFD;Url=https://org.contoso.com;Domain=CONTOSO;Username=user;Password=YOUR_PASSWORD
+```
+
+#### Office365 - Legacy Authentication
+
+```text
+AuthType=Office365;Url=https://org.crm.dynamics.com;Username=user@tenant.onmicrosoft.com;Password=YOUR_PASSWORD
+```
+
+**Note:** Office365 auth type is deprecated. Use OAuth for modern Dataverse environments.
+
 
 ## Configuration
 
