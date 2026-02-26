@@ -63,6 +63,10 @@ button {
   background: #f8fbff;
 }
 
+button.dvt-search-button {
+  width: 100%;
+}
+
 button.dvt-close-button {
   background: var(--dvt-accent);
   color: #ffffff;
@@ -222,6 +226,14 @@ th {
   margin-top: 8px;
 }
 
+.dvt-fastsearch #toolbarRow {
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #d8e2ee;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+
 .dvt-fastsearch input[type=number] {
   width: 90px;
 }
@@ -245,6 +257,13 @@ th {
   margin-top: 10px;
   color: #b91c1c;
   white-space: pre-wrap;
+}
+
+.dvt-fastsearch #queryFileStatus {
+  margin-top: 6px;
+  color: #0f5cc0;
+  font-size: 12px;
+  min-height: 18px;
 }
 
 .dvt-fastsearch #translatedQueryContainer {

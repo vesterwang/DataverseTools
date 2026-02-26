@@ -25,8 +25,8 @@ public sealed class OpenFastSearchCommand : IToolCommand
             TextWriter output,
             ServiceClient connection,
             IFastSearchOperations operations,
-        string environmentName,
-        string? environmentUrl,
+            string environmentName,
+            string? environmentUrl,
             int defaultPageSize,
             CancellationToken cancellationToken);
     }
@@ -59,12 +59,12 @@ public sealed class OpenFastSearchCommand : IToolCommand
             TextWriter output,
             ServiceClient connection,
             IFastSearchOperations operations,
-          string environmentName,
-          string? environmentUrl,
+            string environmentName,
+            string? environmentUrl,
             int defaultPageSize,
             CancellationToken cancellationToken)
         {
-                        var metadataCache = new MetadataCache();
+            var metadataCache = new MetadataCache();
             var port = GetAvailablePort();
             var baseUrl = $"http://127.0.0.1:{port}/";
 
@@ -110,7 +110,15 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     break;
                 }
 
-                shouldStop = await HandleRequestAsync(httpContext, connection, operations, metadataCache, environmentName, environmentUrl, defaultPageSize, cancellationToken);
+                shouldStop = await HandleRequestAsync(
+                    httpContext,
+                    connection,
+                    operations,
+                    metadataCache,
+                    environmentName,
+                    environmentUrl,
+                    defaultPageSize,
+                    cancellationToken);
             }
 
             return 0;
@@ -120,9 +128,9 @@ public sealed class OpenFastSearchCommand : IToolCommand
             HttpListenerContext context,
             ServiceClient connection,
             IFastSearchOperations operations,
-                        MetadataCache metadataCache,
-          string environmentName,
-          string? environmentUrl,
+            MetadataCache metadataCache,
+            string environmentName,
+            string? environmentUrl,
             int defaultPageSize,
             CancellationToken cancellationToken)
         {
@@ -527,7 +535,7 @@ public sealed class OpenFastSearchCommand : IToolCommand
                     nextPagingCookie,
                     totalRecordCount,
                     totalPageCount,
-                        columns,
+                    columns,
                     rows,
                     translatedQuery);
             }
@@ -577,58 +585,58 @@ public sealed class OpenFastSearchCommand : IToolCommand
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-      const int pageSize = 20;
+        const int pageSize = 20;
 
         var environment = context.GetRequiredActiveEnvironment();
         var connection = await context.GetOrCreateConnectionAsync(cancellationToken);
 
-                try
-                {
-                        return await uiRunner.RunAsync(
-                            context.Output,
-                            connection,
-                            operations,
-                            environment.Name,
-                            environment.GetUrl(),
-                            pageSize,
-                            cancellationToken);
-                }
-                catch (Exception exception) when (
-                    (cancellationToken.IsCancellationRequested && IsCancellationShutdownException(exception))
-                    || IsUiCloseRaceException(exception))
-                {
-                        return 0;
-                }
+        try
+        {
+            return await uiRunner.RunAsync(
+                context.Output,
+                connection,
+                operations,
+                environment.Name,
+                environment.GetUrl(),
+                pageSize,
+                cancellationToken);
+        }
+        catch (Exception exception) when (
+            (cancellationToken.IsCancellationRequested && IsCancellationShutdownException(exception))
+            || IsUiCloseRaceException(exception))
+        {
+            return 0;
+        }
     }
 
-            private static bool IsCancellationShutdownException(Exception exception)
-            {
-                if (exception is ObjectDisposedException)
-                {
-                    return true;
-                }
+    private static bool IsCancellationShutdownException(Exception exception)
+    {
+        if (exception is ObjectDisposedException)
+        {
+            return true;
+        }
 
-                if (exception is IOException)
-                {
-                    return true;
-                }
+        if (exception is IOException)
+        {
+            return true;
+        }
 
-                if (exception.Message.Contains("ThreadPoolBoundHandle", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
+        if (exception.Message.Contains("ThreadPoolBoundHandle", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
 
-                return exception.InnerException is not null && IsCancellationShutdownException(exception.InnerException);
-            }
+        return exception.InnerException is not null && IsCancellationShutdownException(exception.InnerException);
+    }
 
-            private static bool IsUiCloseRaceException(Exception exception)
-            {
-                if (exception is InvalidOperationException invalidOperationException
-                    && invalidOperationException.Message.Contains("response has been submitted", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
+    private static bool IsUiCloseRaceException(Exception exception)
+    {
+        if (exception is InvalidOperationException invalidOperationException
+            && invalidOperationException.Message.Contains("response has been submitted", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
 
-                return exception.InnerException is not null && IsUiCloseRaceException(exception.InnerException);
-            }
+        return exception.InnerException is not null && IsUiCloseRaceException(exception.InnerException);
+    }
 }

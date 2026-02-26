@@ -9,12 +9,18 @@
 <body class="dvt-fastsearch">
   <h1>Dataverse Fast Search</h1>
   <div id="environmentInfo">{{ENVIRONMENT_INFO_HTML}}</div>
-  <div class="row">
+  <div class="row" id="toolbarRow">
+    <button id="newBtn">New Query</button>
+    <button id="saveQueryBtn" type="button">Save Query</button>
+    <button id="openQueryBtn" type="button">Open Query</button>
+    <button id="exportBtn">Export CSV</button>
     <select id="exampleQuerySelect">
       <option value="">Select an example...</option>
     </select>
     <button id="insertExampleBtn" type="button">Insert Example</button>
+    <button id="closeBtn" class="dvt-close-button" type="button">Close</button>
   </div>
+  <input id="openQueryFileInput" type="file" accept=".sql,.txt,text/plain" hidden />
   <div id="queryEditor"></div>
   <textarea id="query" placeholder="FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC"></textarea>
   <div class="row">
@@ -24,10 +30,9 @@
       <input id="showTranslatedQuery" type="checkbox" />
       Show translated query
     </label>
-    <button id="searchBtn">Search</button>
-    <button id="newBtn">New Query</button>
-    <button id="exportBtn">Export CSV</button>
-    <button id="closeBtn" class="dvt-close-button" type="button">Close</button>
+  </div>
+  <div class="row">
+    <button id="searchBtn" class="dvt-search-button">Search</button>
   </div>
   <div id="loadInfo">⚠️ First search may take longer due to Dataverse initialization. Later searches should be faster.</div>
   <div id="progressContainer">
@@ -35,6 +40,7 @@
     <div id="progressText">Processing...</div>
   </div>
   <div id="error"></div>
+  <div id="queryFileStatus"></div>
   <table id="resultsTable"></table>
   <div id="paginationContainer">
     <div class="row">
@@ -112,6 +118,7 @@ GROUP BY a.name`
       pageSize: __DEFAULT_PAGE_SIZE__,
       pages: [],
       currentIndex: -1,
+      hasSearchResult: false,
       entity: '',
       columns: [],
       sortColumn: null,
@@ -124,6 +131,8 @@ GROUP BY a.name`
     initializeMetadata();
     initializeQueryEditor();
     initializeExampleQueries();
+    initializeQueryFileActions();
+    updateActionButtonsState();
 
     function initializeExampleQueries() {
       const select = document.getElementById('exampleQuerySelect');
@@ -152,6 +161,122 @@ GROUP BY a.name`
         }
 
         setQueryText(selected.query);
+      });
+    }
+
+    function initializeQueryFileActions() {
+      const saveButton = document.getElementById('saveQueryBtn');
+      const openButton = document.getElementById('openQueryBtn');
+      const openFileInput = document.getElementById('openQueryFileInput');
+      if (!saveButton || !openButton || !openFileInput) {
+        return;
+      }
+
+      saveButton.addEventListener('click', async () => {
+        await withBusy('Saving query file...', async () => {
+          clearError();
+          setQueryFileStatus('');
+          const query = getQueryText().trim();
+
+          if (!query) {
+            setError('Query is required.');
+            return;
+          }
+
+          try {
+            const fileName = `fastsearch-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.sql`;
+            if (window.showSaveFilePicker) {
+              const handle = await window.showSaveFilePicker({
+                suggestedName: fileName,
+                types: [{
+                  description: 'SQL query file',
+                  accept: {
+                    'text/plain': ['.sql', '.txt']
+                  }
+                }]
+              });
+
+              const writable = await handle.createWritable();
+              await writable.write(query);
+              await writable.close();
+              setQueryFileStatus(`Saved query file '${handle.name || fileName}'.`);
+              return;
+            }
+
+            const blob = new Blob([query], { type: 'text/plain;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            setQueryFileStatus(`Saved query file '${fileName}'.`);
+          } catch (error) {
+            if (error && error.name === 'AbortError') {
+              return;
+            }
+
+            setError(`Unable to save query file: ${error?.message || 'unknown error'}`);
+          }
+        });
+      });
+
+      openButton.addEventListener('click', async () => {
+        await withBusy('Opening query file...', async () => {
+          clearError();
+          setQueryFileStatus('');
+          try {
+            if (window.showOpenFilePicker) {
+              const handles = await window.showOpenFilePicker({
+                multiple: false,
+                types: [{
+                  description: 'SQL query file',
+                  accept: {
+                    'text/plain': ['.sql', '.txt']
+                  }
+                }]
+              });
+
+              if (!handles || handles.length === 0) {
+                return;
+              }
+
+              const file = await handles[0].getFile();
+              const text = await file.text();
+              setQueryText(text || '');
+              setQueryFileStatus(`Opened query file '${file.name}'.`);
+              return;
+            }
+
+            openFileInput.value = '';
+            openFileInput.click();
+          } catch (error) {
+            if (error && error.name === 'AbortError') {
+              return;
+            }
+
+            setError(`Unable to open query file: ${error?.message || 'unknown error'}`);
+          }
+        });
+      });
+
+      openFileInput.addEventListener('change', async () => {
+        const selectedFile = openFileInput.files && openFileInput.files.length > 0
+          ? openFileInput.files[0]
+          : null;
+        if (!selectedFile) {
+          return;
+        }
+
+        try {
+          const text = await selectedFile.text();
+          setQueryText(text || '');
+          setQueryFileStatus(`Opened query file '${selectedFile.name}'.`);
+        } catch (error) {
+          setError(`Unable to read query file: ${error?.message || 'unknown error'}`);
+        }
       });
     }
 
@@ -431,6 +556,7 @@ GROUP BY a.name`
 
       await withBusy('Searching...', async () => {
         clearError();
+        setQueryFileStatus('');
         const query = getQueryText().trim();
         const pageSize = parseInt(document.getElementById('pageSize').value, 10);
         if (!query) {
@@ -442,16 +568,20 @@ GROUP BY a.name`
         state.pageSize = Number.isFinite(pageSize) ? pageSize : __DEFAULT_PAGE_SIZE__;
         state.pages = [];
         state.currentIndex = -1;
+        state.hasSearchResult = false;
         state.columns = [];
         state.sortColumn = null;
         state.sortDirection = 'asc';
         state.translatedQuery = '';
+        updateActionButtonsState();
         renderTranslatedQuery();
 
         const page = await fetchPage(1, null);
         if (!page) return;
         state.pages.push(page);
         state.currentIndex = 0;
+        state.hasSearchResult = state.pages.some(current => Array.isArray(current.rows) && current.rows.length > 0);
+        updateActionButtonsState();
         renderCurrent();
       });
     });
@@ -459,15 +589,18 @@ GROUP BY a.name`
     document.getElementById('newBtn').addEventListener('click', () => {
       state.pages = [];
       state.currentIndex = -1;
+      state.hasSearchResult = false;
       state.entity = '';
       state.columns = [];
       state.translatedQuery = '';
       clearError();
+      setQueryFileStatus('');
       setQueryText('');
       document.getElementById('meta').textContent = '';
       document.getElementById('jumpPage').value = '';
       document.getElementById('resultsTable').innerHTML = '';
       document.getElementById('paginationContainer').style.display = 'none';
+      updateActionButtonsState();
       renderTranslatedQuery();
     });
 
@@ -597,6 +730,8 @@ GROUP BY a.name`
 
     function renderCurrent() {
       const paginationContainer = document.getElementById('paginationContainer');
+      state.hasSearchResult = state.pages.some(current => Array.isArray(current.rows) && current.rows.length > 0);
+      updateActionButtonsState();
       const page = state.pages[state.currentIndex];
       renderTranslatedQuery();
       if (!page || !page.rows) {
@@ -758,10 +893,31 @@ GROUP BY a.name`
       document.getElementById('error').textContent = message || '';
     }
 
+    function setQueryFileStatus(message) {
+      document.getElementById('queryFileStatus').textContent = message || '';
+    }
+
     function setButtonsDisabled(disabled) {
       document.querySelectorAll('button').forEach(button => {
         button.disabled = disabled;
       });
+
+      if (!disabled) {
+        updateActionButtonsState();
+      }
+    }
+
+    function updateActionButtonsState() {
+      const saveButton = document.getElementById('saveQueryBtn');
+      const exportButton = document.getElementById('exportBtn');
+      const shouldEnableResultActions = !!state.hasSearchResult && busyCount === 0;
+      if (saveButton) {
+        saveButton.disabled = !shouldEnableResultActions;
+      }
+
+      if (exportButton) {
+        exportButton.disabled = !shouldEnableResultActions;
+      }
     }
 
     function showProgress(message) {

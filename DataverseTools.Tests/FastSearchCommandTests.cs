@@ -150,7 +150,14 @@ public class FastSearchCommandTests
         public string? LastEnvironmentName { get; private set; }
         public string? LastEnvironmentUrl { get; private set; }
 
-        public Task<int> RunAsync(TextWriter output, ServiceClient connection, IFastSearchOperations operations, string environmentName, string? environmentUrl, int defaultPageSize, CancellationToken cancellationToken)
+        public Task<int> RunAsync(
+            TextWriter output,
+            ServiceClient connection,
+            IFastSearchOperations operations,
+            string environmentName,
+            string? environmentUrl,
+            int defaultPageSize,
+            CancellationToken cancellationToken)
         {
             WasInvoked = true;
             LastEnvironmentName = environmentName;
