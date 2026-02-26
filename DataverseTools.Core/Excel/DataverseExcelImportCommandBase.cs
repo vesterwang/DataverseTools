@@ -9,10 +9,11 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
 {
     private readonly ExcelWorkbookParser _excelParser = new();
 
-    public virtual string Usage => $"Usage: {Name} -Path <xlsxPath> [-SheetName <name>] [-StartRowNumber <number>] [-HasHeader <true|false>] {BatchOptionsUsage}";
+    public virtual string Usage => $"Usage: {Name} -Path <xlsx Path> -SheetName <name> [-StartRowNumber <number>, default: 1] [-HasHeader <true|false>, default: true] {BatchOptionsUsage}";
     protected virtual string NoRowsMessage => "No rows found in worksheet.";
 
     [CommandArgument("Path", Required = true)]
+    [CommandArgument("SheetName", Required = true)]
     [CommandArgument("StartRowNumber", ValueType = typeof(int), Min = 1)]
     [CommandArgument("HasHeader", ValueType = typeof(bool))]
     [CommandArgument("BatchSize", ValueType = typeof(int), Min = 1, Max = 1000)]

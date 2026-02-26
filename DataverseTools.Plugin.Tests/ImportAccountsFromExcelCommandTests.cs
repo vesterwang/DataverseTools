@@ -24,7 +24,7 @@ public class ImportAccountsFromExcelCommandTests
 
         Assert.False(isValid);
         Assert.NotNull(error);
-        Assert.Contains("Usage: Import-AccountsFromExcel -Path <xlsxPath>", error, StringComparison.Ordinal);
+        Assert.Contains("Usage: Import-AccountsFromExcel -Path <xlsx Path>", error, StringComparison.Ordinal);
     }
 
     [Fact]

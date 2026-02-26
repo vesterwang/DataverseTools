@@ -14,7 +14,7 @@ public abstract class DataverseEntityImportCommandBase
 
     protected virtual int DefaultBatchSize => 100;
     protected virtual int MaxBatchSize => 1000;
-    protected virtual string BatchOptionsUsage => "[-BatchSize <1-1000>] [-NoBatch]";
+    protected virtual string BatchOptionsUsage => "[-BatchSize <1-1000>, default: 100] [-NoBatch]";
 
     protected async Task<int> ImportRowsAsync(
         CommandContext context,
