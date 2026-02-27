@@ -35,14 +35,17 @@ public abstract class DataverseEntityImportCommandBase
             : DefaultBatchSize;
 
         var importMethodOverridden = IsOverridden(nameof(ImportEntityAsync));
+        var importRowMethodOverridden = IsOverridden(nameof(ImportRowAsync));
         var buildRequestMethodOverridden = IsOverridden(nameof(BuildImportRequest));
-        if (useBatch && importMethodOverridden && !buildRequestMethodOverridden)
+        var buildRequestAsyncMethodOverridden = IsOverridden(nameof(BuildImportRequestAsync));
+        if (useBatch && (importMethodOverridden || importRowMethodOverridden) && !buildRequestMethodOverridden && !buildRequestAsyncMethodOverridden)
         {
             useBatch = false;
-            await context.Output.WriteLineAsync("Batch import skipped: ImportEntityAsync is overridden. Override BuildImportRequest to enable batch mode.");
+            await context.Output.WriteLineAsync("Batch import skipped: ImportEntityAsync/ImportRowAsync is overridden. Override BuildImportRequest or BuildImportRequestAsync to enable batch mode.");
         }
 
         var importedCount = 0;
+        var skippedCount = 0;
         var failedCount = 0;
 
         if (!useBatch)
@@ -53,9 +56,29 @@ public abstract class DataverseEntityImportCommandBase
 
                 try
                 {
-                    var entity = await MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
-                    await ImportEntityAsync(entity, serviceClient, cancellationToken);
-                    importedCount++;
+                    if (importRowMethodOverridden)
+                    {
+                        await ImportRowAsync(row, hasHeader, serviceClient, cancellationToken);
+                        importedCount++;
+                    }
+                    else if (importMethodOverridden && !buildRequestMethodOverridden && !buildRequestAsyncMethodOverridden)
+                    {
+                        var entity = await MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
+                        await ImportEntityAsync(entity, serviceClient, cancellationToken);
+                        importedCount++;
+                    }
+                    else
+                    {
+                        var request = await BuildImportRequestAsync(row, hasHeader, serviceClient, cancellationToken);
+                        if (request is null)
+                        {
+                            skippedCount++;
+                            continue;
+                        }
+
+                        serviceClient.Execute(request);
+                        importedCount++;
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -75,8 +98,13 @@ public abstract class DataverseEntityImportCommandBase
 
                 try
                 {
-                    var entity = await MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
-                    var request = BuildImportRequest(entity, serviceClient, row);
+                    var request = await BuildImportRequestAsync(row, hasHeader, serviceClient, cancellationToken);
+                    if (request is null)
+                    {
+                        skippedCount++;
+                        continue;
+                    }
+
                     pendingRows.Add(row);
                     pendingRequests.Add(request);
                 }
@@ -104,17 +132,34 @@ public abstract class DataverseEntityImportCommandBase
             }
         }
 
-        var summary = new ImportExecutionSummary(rows.Count, importedCount, failedCount);
+        var summary = new ImportExecutionSummary(rows.Count, importedCount, skippedCount, failedCount);
         await context.Output.WriteLineAsync(completionMessageFactory(summary));
         return failedCount == 0 ? 0 : 1;
     }
 
-    protected abstract Task<Entity> MapRowToEntityAsync(ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken);
+    protected virtual async Task ImportRowAsync(ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)
+    {
+        var entity = await MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
+        await ImportEntityAsync(entity, serviceClient, cancellationToken);
+    }
+
+    protected virtual Task<Entity> MapRowToEntityAsync(ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("MapRowToEntityAsync is not implemented. Override MapRowToEntityAsync or BuildImportRequestAsync.");
+    }
 
     protected virtual Task ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)
     {
         serviceClient.Create(entity);
         return Task.CompletedTask;
+    }
+
+    protected static void AddIfValue(Entity entity, string attribute, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            entity[attribute] = value;
+        }
     }
 
     protected virtual OrganizationRequest BuildImportRequest(Entity entity, ServiceClient serviceClient, ListRow row)
@@ -123,6 +168,16 @@ public abstract class DataverseEntityImportCommandBase
         {
             Target = entity
         };
+    }
+
+    protected virtual async Task<OrganizationRequest?> BuildImportRequestAsync(
+        ListRow row,
+        bool hasHeader,
+        ServiceClient serviceClient,
+        CancellationToken cancellationToken)
+    {
+        var entity = await MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
+        return BuildImportRequest(entity, serviceClient, row);
     }
 
     private static async Task<(int Imported, int Failed)> ExecuteBatchAsync(
@@ -192,4 +247,4 @@ public abstract class DataverseEntityImportCommandBase
     }
 }
 
-public readonly record struct ImportExecutionSummary(int Total, int Imported, int Failed);
+public readonly record struct ImportExecutionSummary(int Total, int Imported, int Skipped, int Failed);

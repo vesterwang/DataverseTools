@@ -66,7 +66,7 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
             arguments,
             csvDocument.Rows,
             csvDocument.HasHeader,
-            summary => $"Import completed. Total: {summary.Total}, Imported: {summary.Imported}, Failed: {summary.Failed}",
+            summary => $"Import completed. Total: {summary.Total}, Imported: {summary.Imported}, Skipped: {summary.Skipped}, Failed: {summary.Failed}",
             cancellationToken);
     }
 
@@ -75,5 +75,8 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
         return Task.CompletedTask;
     }
 
-    protected abstract override Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken);
+    protected override Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)
+    {
+        return base.MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
+    }
 }

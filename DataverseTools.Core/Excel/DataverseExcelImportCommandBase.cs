@@ -70,7 +70,7 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
             arguments,
             excelDocument.Rows,
             excelDocument.HasHeader,
-            summary => $"Import completed. Sheet: {excelDocument.SheetName}, Total: {summary.Total}, Imported: {summary.Imported}, Failed: {summary.Failed}",
+            summary => $"Import completed. Sheet: {excelDocument.SheetName}, Total: {summary.Total}, Imported: {summary.Imported}, Skipped: {summary.Skipped}, Failed: {summary.Failed}",
             cancellationToken);
     }
 
@@ -79,5 +79,8 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
         return Task.CompletedTask;
     }
 
-    protected abstract override Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken);
+    protected override Task<Entity> MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)
+    {
+        return base.MapRowToEntityAsync(row, hasHeader, serviceClient, cancellationToken);
+    }
 }
