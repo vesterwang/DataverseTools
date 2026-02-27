@@ -109,9 +109,15 @@ public static class Program
 
 		while (true)
 		{
+			Console.ResetColor();
 			var environmentLabel = session.ActiveEnvironmentName ?? "no-env";
 			var prompt = $"Dvt[{environmentLabel}]> ";
-			var commandLine = commandLineEditor.ReadLine(prompt);
+			var commandLine = commandLineEditor.ReadLine(
+				prompt,
+				highlightStart: "Dvt[".Length,
+				highlightLength: environmentLabel.Length,
+				highlightColor: GetEnvironmentPromptColor(session));
+
 			if (string.IsNullOrWhiteSpace(commandLine))
 			{
 				continue;
@@ -165,6 +171,11 @@ public static class Program
 	{
 		return argument.Equals("--version", StringComparison.OrdinalIgnoreCase)
 			|| argument.Equals("-v", StringComparison.OrdinalIgnoreCase);
+	}
+
+	internal static ConsoleColor GetEnvironmentPromptColor(EnvironmentSession session)
+	{
+		return session.HasActiveConnection ? ConsoleColor.Green : ConsoleColor.Red;
 	}
 
 	private static void LogCommand(TextWriter writer, string text)

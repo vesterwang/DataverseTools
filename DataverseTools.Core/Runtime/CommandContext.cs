@@ -50,7 +50,12 @@ public sealed class CommandContext(
 
     public async Task<ServiceClient> GetOrCreateConnectionAsync(CancellationToken cancellationToken)
     {
-        connection ??= await connectionFactory.ConnectAsync(GetRequiredActiveEnvironment(), cancellationToken);
+        if (connection is null)
+        {
+            connection = await connectionFactory.ConnectAsync(GetRequiredActiveEnvironment(), cancellationToken);
+            Session.MarkConnected();
+        }
+
         return connection;
     }
 
@@ -86,6 +91,7 @@ public sealed class CommandContext(
     {
         connection?.Dispose();
         connection = null;
+        Session.MarkDisconnected();
     }
 
     public bool TryUnregisterCommand(string commandName)
