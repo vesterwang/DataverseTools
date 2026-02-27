@@ -90,6 +90,38 @@ public class DataverseCsvImportCommandBaseTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_SubclassHelperCanUseParentCommandContextProperty()
+    {
+        var output = new StringWriter();
+        var context = CreateContext(output);
+        var command = new ContextAwareCsvImportCommand();
+        var csvPath = Path.Combine(Path.GetTempPath(), $"dvt-core-import-{Guid.NewGuid():N}.csv");
+        await File.WriteAllTextAsync(csvPath, string.Empty);
+
+        try
+        {
+            var exitCode = await command.ExecuteAsync(
+                context,
+                new Dictionary<string, string>
+                {
+                    ["Path"] = csvPath,
+                    ["HasHeader"] = "false"
+                },
+                CancellationToken.None);
+
+            Assert.Equal(0, exitCode);
+            Assert.Contains("Context available during validation.", output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(csvPath))
+            {
+                File.Delete(csvPath);
+            }
+        }
+    }
+
     private static CommandContext CreateContext(TextWriter output)
     {
         var configuration = new ToolsConfiguration
@@ -145,6 +177,23 @@ public class DataverseCsvImportCommandBaseTests
                     ["name"] = name ?? "default"
                 }
             });
+        }
+    }
+
+    private sealed class ContextAwareCsvImportCommand : DataverseCsvImportCommandBase
+    {
+        public override string Name => "Import-ContextAware";
+        public override string Description => "Context-aware test import command";
+        public override string Usage => "Usage: Import-ContextAware -Path <csvPath>";
+
+        protected override Task ValidateDocumentAsync(CsvDocument csvDocument, CancellationToken cancellationToken)
+        {
+            return WriteValidationMessageAsync();
+        }
+
+        private Task WriteValidationMessageAsync()
+        {
+            return CommandContext.Output.WriteLineAsync("Context available during validation.");
         }
     }
 

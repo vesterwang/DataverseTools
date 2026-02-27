@@ -1,7 +1,6 @@
 using DataverseTools.Core.Data;
 using DataverseTools.Core.Excel;
 using DataverseTools.Core.Import;
-using DataverseTools.Core.Runtime;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk;
@@ -14,7 +13,7 @@ public sealed class ImportAccountsFromExcelCommand : DataverseExcelImportCommand
     public override string Description => "Imports account rows from an Excel workbook (.xlsx) into Dataverse.";
     protected override string NoRowsMessage => "No account rows found in worksheet.";
 
-    protected override Task ValidateDocumentAsync(ExcelDocument excelDocument, CommandContext context, CancellationToken cancellationToken)
+    protected override Task ValidateDocumentAsync(ExcelDocument excelDocument, CancellationToken cancellationToken)
     {
         DataverseImportValidation.EnsureRequiredColumns(
             excelDocument.HasHeader,
