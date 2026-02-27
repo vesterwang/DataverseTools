@@ -2,23 +2,22 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Core;
 
-public sealed class DeleteCommandCommand : IToolCommand
+public sealed class DisableCommandCommand : IToolCommand
 {
     private static readonly HashSet<string> ProtectedCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Get-Command",
         "List-Command",
-        "Query-Command",
-        "Delete-Command",
+        "Disable-Command",
+        "Enable-Command",
         "Add-Environment",
         "Connect-Environment",
         "Use-Environment",
-        "Get-Environment"
+        "List-Environment"
     };
 
-    public string Name => "Delete-Command";
+    public string Name => "Disable-Command";
     public string Description => "Disables a command so it is removed from active command list.";
-    public string Usage => "Usage: Delete-Command -Name <Verb-Noun>";
+    public string Usage => "Usage: Disable-Command -Name <Verb-Noun>";
 
     [CommandArgument("Name", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
@@ -27,7 +26,7 @@ public sealed class DeleteCommandCommand : IToolCommand
 
         if (ProtectedCommands.Contains(commandName))
         {
-            await context.Output.WriteLineAsync($"Command '{commandName}' is protected and cannot be deleted.");
+            await context.Output.WriteLineAsync($"Command '{commandName}' is protected and cannot be disabled.");
             return 1;
         }
 

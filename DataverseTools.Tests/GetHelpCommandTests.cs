@@ -41,12 +41,12 @@ public class GetHelpCommandTests
         var runtime = CreateRuntime(output);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Get-Help -Name Get-Command", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("Get-Help -Name List-Command", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         var text = output.ToString();
-        Assert.Contains("Name: Get-Command", text);
-        Assert.Contains("Usage: Get-Command", text);
+        Assert.Contains("Name: List-Command", text);
+        Assert.Contains("Usage: List-Command", text);
     }
 
     private static CommandRuntime CreateRuntime(StringWriter output)

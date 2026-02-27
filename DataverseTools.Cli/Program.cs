@@ -105,13 +105,12 @@ public static class Program
 		Console.WriteLine("╚════════════════════════════════════════════════════════════╝");
 		Console.WriteLine();
 		Console.WriteLine("Quick Tips");
-		Console.WriteLine("  Get-Command  List all available commands");
-		Console.WriteLine("  Tab          Autocomplete commands and arguments");
-		Console.WriteLine("  Ctrl+R       Search command history");
-		Console.WriteLine("  Ctrl+C       Cancel input or interrupt a running command");
-		Console.WriteLine("  Exit         Quit the CLI");
+		Console.WriteLine("  List-Command  List all available commands");
+		Console.WriteLine("  Tab           Autocomplete commands and arguments");
+		Console.WriteLine("  Ctrl+R        Search command history");
+		Console.WriteLine("  Ctrl+C        Cancel input or interrupt a running command");
+		Console.WriteLine("  Exit          Quit the CLI");
 		Console.WriteLine();
-		Console.WriteLine($"Logging command output to: {logFilePath}");
 
 		var historyFilePath = Path.Combine(logsPath, ".history");
 		var commandHistory = CommandHistoryStorage.Load(historyFilePath, output);

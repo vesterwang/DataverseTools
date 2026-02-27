@@ -12,13 +12,12 @@ public class CommandCompletionTests
         var commands = new IToolCommand[]
         {
             new TestCommand("List-Command"),
-            new TestCommand("Get-Command"),
             new TestCommand("Get-Help")
         };
 
-        var matches = CommandCompletion.GetCommandMatches(commands, "Get-");
+        var matches = CommandCompletion.GetCommandMatches(commands, "List-");
 
-        Assert.Equal(new[] { "Get-Command", "Get-Help" }, matches);
+        Assert.Equal(new[] { "List-Command" }, matches);
     }
 
     [Fact]
@@ -27,7 +26,7 @@ public class CommandCompletionTests
         var commands = new IToolCommand[]
         {
             new TestCommand("List-Command"),
-            new TestCommand("Get-Command"),
+            new TestCommand("List-Command"),
             new TestCommand("Get-Help")
         };
 
@@ -42,7 +41,7 @@ public class CommandCompletionTests
         var commands = new IToolCommand[]
         {
             new TestCommand("Get-Help"),
-            new TestCommand("Forget-Command")
+            new TestCommand("ForList-Command")
         };
 
         var matches = CommandCompletion.GetCommandMatches(commands, "Get");
@@ -56,13 +55,12 @@ public class CommandCompletionTests
         var commands = new IToolCommand[]
         {
             new TestCommand("List-Command"),
-            new TestCommand("Get-Command"),
             new TestCommand("Get-Help")
         };
 
         var matches = CommandCompletion.GetCommandMatches(commands, string.Empty);
 
-        Assert.Equal(new[] { "Get-Command", "Get-Help", "List-Command" }, matches);
+        Assert.Equal(new[] { "Get-Help", "List-Command" }, matches, StringComparer.Ordinal);
     }
 
     [Fact]

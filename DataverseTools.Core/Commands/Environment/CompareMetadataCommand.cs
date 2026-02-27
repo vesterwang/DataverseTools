@@ -6,7 +6,7 @@ using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Query;
 using System.Text.Json;
 
-namespace DataverseTools.Core.Commands.Core;
+namespace DataverseTools.Core.Commands.Environment;
 
 public sealed class CompareMetadataCommand : IToolCommand
 {

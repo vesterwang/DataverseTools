@@ -3,11 +3,11 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Environment;
 
-public sealed class GetEnvironmentCommand : IToolCommand
+public sealed class ListEnvironmentCommand : IToolCommand
 {
-    public string Name => "Get-Environment";
+    public string Name => "List-Environment";
     public string Description => "Lists configured Dataverse environments.";
-    public string Usage => "Usage: Get-Environment";
+    public string Usage => "Usage: List-Environment";
     public bool RequiresActiveEnvironment => false;
 
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)

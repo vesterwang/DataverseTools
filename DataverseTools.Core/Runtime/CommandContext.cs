@@ -15,7 +15,9 @@ public sealed class CommandContext(
 {
     private ServiceClient? connection;
     internal IReadOnlyCollection<IToolCommand> Commands { get; set; } = [];
+    internal IReadOnlyCollection<IToolCommand> AllCommands { get; set; } = [];
     internal Func<string, bool>? UnregisterCommandHandler { get; set; }
+    internal Func<string, bool>? RegisterCommandHandler { get; set; }
     internal Func<string, bool>? IsCommandRegisteredHandler { get; set; }
     internal Func<string, CancellationToken, Task<int>>? ExecuteCommandLineHandler { get; set; }
 
@@ -97,6 +99,11 @@ public sealed class CommandContext(
     public bool TryUnregisterCommand(string commandName)
     {
         return UnregisterCommandHandler?.Invoke(commandName) ?? false;
+    }
+
+    public bool TryRegisterCommand(string commandName)
+    {
+        return RegisterCommandHandler?.Invoke(commandName) ?? false;
     }
 
     public bool IsCommandRegistered(string commandName)
