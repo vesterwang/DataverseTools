@@ -104,16 +104,18 @@ The base class handles:
 - `-Path`, `-Delimiter`, `-HasHeader` argument parsing
 - CSV file parsing/loading
 - Import loop + create calls
-- success/failure summary output
+- success/skipped/failure summary output
 
 To add plugin-specific arguments, override `ExecuteAsync(...)`, add extra `[CommandArgument(...)]` attributes, then call `ExecuteImportAsync(context, arguments, cancellationToken)` to reuse the base pipeline.
 
-Your command only needs to implement mapping logic in `MapRowToEntityAsync(...)` (and optional validation in `ValidateDocumentAsync(...)`).
+Your command can implement row mapping in `MapRowToEntityAsync(...)` (and optional validation in `ValidateDocumentAsync(...)`).
+For row-first request generation, override `BuildImportRequestAsync(...)` and build `OrganizationRequest` directly from `ListRow`.
 
 Inherited commands now receive `serviceClient` in base hooks, so they can query Dataverse during import (for example, check if an account already exists before create):
 
 - `ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)`
 - `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
+- `BuildImportRequestAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)` (optional row-first hook; return `null` to skip row)
 - `ImportEntityAsync(Entity entity, ServiceClient serviceClient, CancellationToken cancellationToken)`
 
 ## CSV export command base
@@ -148,6 +150,7 @@ To add plugin-specific arguments, override `ExecuteAsync(...)`, add extra `[Comm
 Implement row mapping in:
 
 - `MapRowToEntityAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)`
+- `BuildImportRequestAsync(DataverseTools.Core.Data.ListRow row, bool hasHeader, ServiceClient serviceClient, CancellationToken cancellationToken)` (optional row-first hook; return `null` to skip row)
 
 ## IToolCommand properties
 

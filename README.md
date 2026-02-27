@@ -518,9 +518,11 @@ Sample plugin export command:
 ```text
 Export-AccountsToCsv -Path .\exports\active-accounts.csv
 Export-AccountsToCsv -Path .\exports\active-accounts.csv -IncludeDescription true
-Import-AccountsFromCsv -Path .\data\accounts.csv -UseUpsert false
-Import-AccountsFromExcel -Path .\data\accounts.xlsx -UseUpsert false
+Import-AccountsFromCsv -Path .\data\accounts.csv
+Import-AccountsFromExcel -Path .\data\accounts.xlsx
 ```
+
+The sample plugin includes separate CSV and Excel import commands and supports row skipping by returning `null` from `BuildImportRequestAsync`.
 
 ## Create Plugin Commands
 
@@ -644,4 +646,7 @@ MIT
 ## Versioning
 
 DataverseTools follows semantic versioning. See `CHANGELOG.md` for release notes.
+
+
+
 

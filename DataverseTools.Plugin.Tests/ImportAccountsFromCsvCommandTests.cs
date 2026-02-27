@@ -25,7 +25,7 @@ public class ImportAccountsFromCsvCommandTests
     }
 
     [Fact]
-    public void Validate_InvalidUseUpsertType_ReturnsTypeError()
+    public void Validate_InvalidHasHeaderType_ReturnsTypeError()
     {
         var command = new ImportAccountsFromCsvCommand();
 
@@ -34,13 +34,13 @@ public class ImportAccountsFromCsvCommandTests
             new Dictionary<string, string>
             {
                 ["Path"] = "dummy.csv",
-                ["UseUpsert"] = "not-bool"
+                ["HasHeader"] = "not-bool"
             },
             out var error);
 
         Assert.False(isValid);
         Assert.NotNull(error);
-        Assert.Contains("Argument '-UseUpsert' must be Boolean", error, StringComparison.Ordinal);
+        Assert.Contains("Argument '-HasHeader' must be Boolean", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -59,8 +59,7 @@ public class ImportAccountsFromCsvCommandTests
                 new Dictionary<string, string>
                 {
                     ["Path"] = csvPath,
-                    ["HasHeader"] = "false",
-                    ["UseUpsert"] = "false"
+                    ["HasHeader"] = "false"
                 },
                 CancellationToken.None);
 
@@ -74,6 +73,26 @@ public class ImportAccountsFromCsvCommandTests
                 File.Delete(csvPath);
             }
         }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MissingCsvFile_ReturnsOne()
+    {
+        var output = new StringWriter();
+        var context = CreateContext(output);
+        var command = new ImportAccountsFromCsvCommand();
+        var csvPath = Path.Combine(Path.GetTempPath(), $"dvt-plugin-missing-{Guid.NewGuid():N}.csv");
+
+        var exitCode = await command.ExecuteAsync(
+            context,
+            new Dictionary<string, string>
+            {
+                ["Path"] = csvPath
+            },
+            CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("CSV file not found", output.ToString(), StringComparison.Ordinal);
     }
 
     private static CommandContext CreateContext(TextWriter output)

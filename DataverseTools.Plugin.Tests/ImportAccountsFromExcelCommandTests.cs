@@ -3,10 +3,9 @@ using DataverseTools.Core.Configuration;
 using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
 using DataverseTools.Plugin.Sample.Commands.Import;
-using Microsoft.PowerPlatform.Dataverse.Client;
-using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
+using Microsoft.PowerPlatform.Dataverse.Client;
 
 namespace DataverseTools.Plugin.Tests;
 
@@ -28,7 +27,7 @@ public class ImportAccountsFromExcelCommandTests
     }
 
     [Fact]
-    public void Validate_InvalidUseUpsertType_ReturnsTypeError()
+    public void Validate_InvalidHasHeaderType_ReturnsTypeError()
     {
         var command = new ImportAccountsFromExcelCommand();
 
@@ -37,13 +36,14 @@ public class ImportAccountsFromExcelCommandTests
             new Dictionary<string, string>
             {
                 ["Path"] = "dummy.xlsx",
-                ["UseUpsert"] = "not-bool"
+                ["SheetName"] = "Accounts",
+                ["HasHeader"] = "not-bool"
             },
             out var error);
 
         Assert.False(isValid);
         Assert.NotNull(error);
-        Assert.Contains("Argument '-UseUpsert' must be Boolean", error, StringComparison.Ordinal);
+        Assert.Contains("Argument '-HasHeader' must be Boolean", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -61,8 +61,7 @@ public class ImportAccountsFromExcelCommandTests
                 new Dictionary<string, string>
                 {
                     ["Path"] = workbookPath,
-                    ["HasHeader"] = "false",
-                    ["UseUpsert"] = "false"
+                    ["HasHeader"] = "false"
                 },
                 CancellationToken.None);
 
@@ -76,6 +75,26 @@ public class ImportAccountsFromExcelCommandTests
                 File.Delete(workbookPath);
             }
         }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MissingWorkbook_ReturnsOne()
+    {
+        var output = new StringWriter();
+        var context = CreateContext(output);
+        var command = new ImportAccountsFromExcelCommand();
+        var workbookPath = Path.Combine(Path.GetTempPath(), $"dvt-plugin-missing-{Guid.NewGuid():N}.xlsx");
+
+        var exitCode = await command.ExecuteAsync(
+            context,
+            new Dictionary<string, string>
+            {
+                ["Path"] = workbookPath
+            },
+            CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Excel file not found", output.ToString(), StringComparison.Ordinal);
     }
 
     private static CommandContext CreateContext(TextWriter output)
@@ -109,7 +128,7 @@ public class ImportAccountsFromExcelCommandTests
     {
         var workbookPath = Path.Combine(Path.GetTempPath(), $"dvt-plugin-excel-{Guid.NewGuid():N}.xlsx");
 
-        using var spreadsheet = SpreadsheetDocument.Create(workbookPath, SpreadsheetDocumentType.Workbook);
+        using var spreadsheet = SpreadsheetDocument.Create(workbookPath, DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook);
         var workbookPart = spreadsheet.AddWorkbookPart();
         workbookPart.Workbook = new Workbook();
 
