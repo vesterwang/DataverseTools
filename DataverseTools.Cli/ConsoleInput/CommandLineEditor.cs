@@ -3,6 +3,7 @@ using System.Text;
 
 internal sealed class CommandLineEditor
 {
+	private static readonly PromptHighlight NoPromptHighlight = new(-1, 0, Console.ForegroundColor);
 	private readonly CommandRuntime _runtime;
 	private readonly CommandHistory _commandHistory;
 	private readonly CompletionState _completionState = new();
@@ -15,9 +16,19 @@ internal sealed class CommandLineEditor
 
 	public string ReadLine(string prompt)
 	{
+		return ReadLine(prompt, NoPromptHighlight);
+	}
+
+	public string ReadLine(string prompt, int highlightStart, int highlightLength, ConsoleColor highlightColor)
+	{
+		return ReadLine(prompt, new PromptHighlight(highlightStart, highlightLength, highlightColor));
+	}
+
+	private string ReadLine(string prompt, PromptHighlight promptHighlight)
+	{
 		var startLeft = Console.CursorLeft;
 		var startTop = Console.CursorTop;
-		Console.Write(prompt);
+		WritePrompt(prompt, promptHighlight);
 		var renderState = new LineRenderState(
 			startLeft,
 			startTop,
@@ -49,7 +60,7 @@ internal sealed class CommandLineEditor
 
 				if (key.Key == ConsoleKey.R && key.Modifiers.HasFlag(ConsoleModifiers.Control))
 				{
-					HandleReverseSearch(prompt, input, ref cursorIndex, ref renderState);
+					HandleReverseSearch(prompt, input, ref cursorIndex, ref renderState, promptHighlight);
 					continue;
 				}
 
@@ -61,7 +72,7 @@ internal sealed class CommandLineEditor
 					cursorIndex--;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				}
 
 				continue;
@@ -74,7 +85,7 @@ internal sealed class CommandLineEditor
 					input.Remove(cursorIndex, 1);
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				}
 
 				continue;
@@ -86,7 +97,7 @@ internal sealed class CommandLineEditor
 				{
 					_commandHistory.ResetNavigation();
 					cursorIndex = input.Length;
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				}
 
 				continue;
@@ -100,7 +111,7 @@ internal sealed class CommandLineEditor
 					input.Append(previousCommand);
 					_completionState.Reset();
 					cursorIndex = input.Length;
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				}
 
 				continue;
@@ -114,7 +125,7 @@ internal sealed class CommandLineEditor
 					input.Append(nextCommand);
 					_completionState.Reset();
 					cursorIndex = input.Length;
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				}
 
 				continue;
@@ -162,7 +173,7 @@ internal sealed class CommandLineEditor
 					cursorIndex++;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				}
 			}
 		}
@@ -342,9 +353,38 @@ internal sealed class CommandLineEditor
 		return result;
 	}
 
-	private static void RewriteLine(string prompt, string input, int cursorIndex, ref LineRenderState renderState)
+	private static void RewriteLine(
+		string prompt,
+		string input,
+		int cursorIndex,
+		ref LineRenderState renderState,
+		PromptHighlight promptHighlight)
 	{
-		RewriteAbsoluteLine(prompt + input, prompt.Length + cursorIndex, ref renderState);
+		var width = GetConsoleWidth();
+		for (var lineOffset = 0; lineOffset < renderState.RenderedLineCount; lineOffset++)
+		{
+			var left = lineOffset == 0 ? renderState.StartLeft : 0;
+			var top = renderState.StartTop + lineOffset;
+			SetCursorPositionSafe(left, top);
+			Console.Write(new string(' ', Math.Max(width - left, 0)));
+		}
+
+		SetCursorPositionSafe(renderState.StartLeft, renderState.StartTop);
+		WritePrompt(prompt, promptHighlight);
+		Console.Write(input);
+
+		var content = prompt + input;
+		renderState = renderState with
+		{
+			RenderedLineCount = CalculateRenderedLineCount(content, renderState.StartLeft, width)
+		};
+
+		var position = CalculateCursorPosition(
+			renderState.StartLeft,
+			renderState.StartTop,
+			prompt.Length + cursorIndex,
+			width);
+		SetCursorPositionSafe(position.Left, position.Top);
 	}
 
 	private static void RewriteAbsoluteLine(string content, int cursorColumn, ref LineRenderState renderState)
@@ -382,7 +422,12 @@ internal sealed class CommandLineEditor
 		SetCursorPositionSafe(position.Left, position.Top);
 	}
 
-	private void HandleReverseSearch(string prompt, StringBuilder input, ref int cursorIndex, ref LineRenderState renderState)
+	private void HandleReverseSearch(
+		string prompt,
+		StringBuilder input,
+		ref int cursorIndex,
+		ref LineRenderState renderState,
+		PromptHighlight promptHighlight)
 	{
 		var originalInput = input.ToString();
 		var originalCursor = cursorIndex;
@@ -420,14 +465,14 @@ internal sealed class CommandLineEditor
 					cursorIndex = input.Length;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 					return;
 				}
 
 				input.Clear();
 				input.Append(originalInput);
 				cursorIndex = originalCursor;
-				RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+				RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				return;
 			}
 
@@ -436,7 +481,7 @@ internal sealed class CommandLineEditor
 				input.Clear();
 				input.Append(originalInput);
 				cursorIndex = originalCursor;
-				RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState);
+				RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
 				return;
 			}
 
@@ -472,6 +517,38 @@ internal sealed class CommandLineEditor
 	{
 		var searchLine = $"(reverse-i-search)`{query}': {match}";
 		RewriteAbsoluteLine(searchLine, searchLine.Length, ref renderState);
+	}
+
+	private static void WritePrompt(string prompt, PromptHighlight promptHighlight)
+	{
+		if (promptHighlight.Start < 0
+			|| promptHighlight.Length <= 0
+			|| promptHighlight.Start >= prompt.Length)
+		{
+			Console.Write(prompt);
+			return;
+		}
+
+		var highlightLength = Math.Min(promptHighlight.Length, prompt.Length - promptHighlight.Start);
+		if (highlightLength <= 0)
+		{
+			Console.Write(prompt);
+			return;
+		}
+
+		var originalColor = Console.ForegroundColor;
+		try
+		{
+			Console.Write(prompt[..promptHighlight.Start]);
+			Console.ForegroundColor = promptHighlight.Color;
+			Console.Write(prompt.Substring(promptHighlight.Start, highlightLength));
+			Console.ForegroundColor = originalColor;
+			Console.Write(prompt[(promptHighlight.Start + highlightLength)..]);
+		}
+		finally
+		{
+			Console.ForegroundColor = originalColor;
+		}
 	}
 
 	internal static int CalculateRenderedLineCount(string text, int startLeft, int bufferWidth)
@@ -545,4 +622,5 @@ internal sealed class CommandLineEditor
 	}
 
 	private readonly record struct LineRenderState(int StartLeft, int StartTop, int RenderedLineCount);
+	private readonly record struct PromptHighlight(int Start, int Length, ConsoleColor Color);
 }

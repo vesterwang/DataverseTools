@@ -2,6 +2,12 @@
 
 Mandatory rules for AI agents working in this repository.
 
+## Collaboration Guardrails
+
+- Flag requirements that are unclear, too large, or too token-heavy.
+- Before major changes, remind the user to commit and push current work.
+- For major changes, sanity-check scope and share a concise design plan before implementation.
+
 ## Command Implementation
 
 **All commands must:**

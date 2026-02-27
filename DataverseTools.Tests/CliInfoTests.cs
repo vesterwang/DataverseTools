@@ -1,4 +1,5 @@
 using DataverseTools.Cli;
+using System.Reflection;
 
 namespace DataverseTools.Tests;
 
@@ -18,7 +19,10 @@ public class CliInfoTests
     public void GetVersion_UsesInformationalVersion()
     {
         var version = CliInfo.GetVersion();
+        var expected = typeof(CliInfo).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
 
-        Assert.Equal("0.1.0", version);
+        Assert.Equal(expected, version);
     }
 }
