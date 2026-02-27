@@ -9,6 +9,7 @@ internal static class HtmlTemplateRenderer
     private const string ResourcePrefix = "DataverseTools.Core.Commands.Templates.";
     private const string SharedStylesFileName = "SharedStyles.css";
     private const string SharedScriptsFileName = "SharedScripts.js";
+    private const string TemplateJsHelpersFileName = "TemplateJsHelpers.js";
     private static readonly ConcurrentDictionary<string, Lazy<string>> ResourceCache = new(StringComparer.Ordinal);
 
     public static string Render(string templateFileName)
@@ -28,11 +29,17 @@ internal static class HtmlTemplateRenderer
         return script.Replace("__DVT_VERSION_JSON__", versionLiteral, StringComparison.Ordinal);
     }
 
+    public static string GetTemplateJsHelpers()
+    {
+        return GetResourceText(TemplateJsHelpersFileName);
+    }
+
     public static void WriteSharedAssets(string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
         File.WriteAllText(Path.Combine(outputDirectory, SharedStylesFileName), GetSharedStyles());
         File.WriteAllText(Path.Combine(outputDirectory, SharedScriptsFileName), GetSharedScripts());
+        File.WriteAllText(Path.Combine(outputDirectory, TemplateJsHelpersFileName), GetTemplateJsHelpers());
     }
 
     private static string GetResourceText(string fileName)

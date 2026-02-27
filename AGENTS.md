@@ -2,12 +2,6 @@
 
 Mandatory rules for AI agents working in this repository.
 
-## Collaboration Guardrails
-
-- Flag requirements that are unclear, too large, or too token-heavy.
-- Before major changes, remind the user to commit and push current work.
-- For major changes, sanity-check scope and share a concise design plan before implementation.
-
 ## Command Implementation
 
 **All commands must:**
@@ -39,8 +33,8 @@ Location: `DataverseTools.Tests` or `DataverseTools.Plugin.Tests`
 
 ## Documentation (Required)
 
-- Command behavior → update `README.md` with usage example
-- Plugin/extensibility → update `docs/EXTENDING.md`
+- Command behavior -> update `README.md` with usage example
+- Plugin/extensibility -> update `docs/EXTENDING.md`
 
 ## Verification Workflow
 
@@ -62,6 +56,16 @@ Include:
 - What changed
 - Test results
 - Doc updates (or why not needed)
+
+## Collaboration Guardrails
+
+- Flag requirements that are unclear, too large, or token-heavy.
+- Before major changes, check for uncommitted work, ask how to proceed, and remind the user to commit/push.
+- For major changes, sanity-check scope and share a concise design plan before implementation.
+
+## UI Command Consistency
+
+- For new UI commands, reuse the existing command, template, and design patterns.
 
 ## References
 

@@ -112,6 +112,16 @@ Interactive shell tips:
 
 ## Run and Debug in VS Code
 
+### Recommended Extensions
+
+For coding and testing in VS Code, install:
+
+- `ms-dotnettools.csharp` - C# language support, navigation, diagnostics, and debugging.
+- `ms-dotnettools.csdevkit` - enhanced .NET project tooling and test experience.
+- `ms-dotnettools.vscode-dotnet-runtime` - auto-acquire required .NET runtimes for VS Code tools.
+- `connor4312.nodejs-testing` - discover/run `node:test` files in Test Explorer.
+- `hbenl.vscode-test-explorer` (optional) - unified Test Explorer UI if needed.
+
 ### Run from terminal
 
 Use the integrated terminal in VS Code:
@@ -288,7 +298,7 @@ Open-SecurityRoleMatrix
 Inside the UI, you can:
 
 - select a solution first (lazy loading), then browse only security roles included in that solution
-- use search scope indicator (`Search: Solution (roles)` or `Search: Tables`) and filter accordingly
+- use search scope indicator (`Search: Security roles` or `Search: Tables`) and filter accordingly
 - in `Search: Tables` mode, only roles that define matched tables are shown, and detail panels only show matched tables
 - check 2 to 4 roles and click `Compare` to run side-by-side multi-role diff
 - review compare results organized by table with role-name column headers and explicit diff status

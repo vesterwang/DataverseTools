@@ -51,6 +51,7 @@
         </section>
     </section>
 </div>
+<script src="./TemplateJsHelpers.js"></script>
 <script src="./SharedScripts.js"></script>
 <script>
     const state = {
@@ -107,14 +108,7 @@
     }
 
     function compileSearchQuery(rawQuery) {
-        const clauses = (rawQuery || "")
-            .split(/\s+/)
-            .map(item => item.trim())
-            .filter(item => item.length > 0)
-            .map(parseClause)
-            .filter(item => item !== null);
-
-        return { clauses };
+        return DataverseToolsTemplateHelpers.compileSearchQuery(rawQuery);
     }
 
     function parseClause(token) {
@@ -211,43 +205,11 @@
     }
 
     function matchesQuery(targets, compiledQuery) {
-        if (!compiledQuery || !compiledQuery.clauses || compiledQuery.clauses.length === 0) {
-            return true;
-        }
-
-        for (const clause of compiledQuery.clauses) {
-            const matched = matchesAnyTarget(targets, clause);
-            if (clause.negated) {
-                if (matched) {
-                    return false;
-                }
-            } else if (!matched) {
-                return false;
-            }
-        }
-
-        return true;
+        return DataverseToolsTemplateHelpers.matchesQuery(targets, compiledQuery);
     }
 
     function getPositivePatterns(compiledQuery) {
-        if (!compiledQuery || !compiledQuery.clauses) {
-            return [];
-        }
-
-        const patterns = [];
-        for (const clause of compiledQuery.clauses) {
-            if (clause.negated) {
-                continue;
-            }
-
-            for (const pattern of clause.alternatives || []) {
-                if (pattern && pattern.text) {
-                    patterns.push(pattern);
-                }
-            }
-        }
-
-        return patterns;
+        return DataverseToolsTemplateHelpers.getPositivePatterns(compiledQuery);
     }
 
     function collectRangesForPattern(normalized, pattern) {
@@ -308,38 +270,7 @@
     }
 
     function highlightText(value, patterns) {
-        const text = (value || "").toString();
-        if (!text || !patterns || patterns.length === 0) {
-            return escapeHtml(text);
-        }
-
-        const normalized = norm(text);
-        const ranges = [];
-        for (const pattern of patterns) {
-            ranges.push(...collectRangesForPattern(normalized, pattern));
-        }
-
-        const merged = mergeRanges(ranges);
-        if (merged.length === 0) {
-            return escapeHtml(text);
-        }
-
-        let result = "";
-        let cursor = 0;
-        for (const range of merged) {
-            if (range.start > cursor) {
-                result += escapeHtml(text.substring(cursor, range.start));
-            }
-
-            result += `<mark class="match">${escapeHtml(text.substring(range.start, range.end))}</mark>`;
-            cursor = range.end;
-        }
-
-        if (cursor < text.length) {
-            result += escapeHtml(text.substring(cursor));
-        }
-
-        return result;
+        return DataverseToolsTemplateHelpers.highlightText(value, patterns);
     }
 
     function getTableTargets(table) {

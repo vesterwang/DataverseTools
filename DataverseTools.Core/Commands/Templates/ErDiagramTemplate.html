@@ -44,6 +44,7 @@
       </svg>
     </main>
   </div>
+  <script src="./TemplateJsHelpers.js"></script>
   <script src="./SharedScripts.js"></script>
   <script>
     const data = {{DATA_JSON}};
@@ -119,33 +120,15 @@
     }
 
     function truncateText(text, maxChars) {
-      if (!text || text.length <= maxChars) {
-        return text;
-      }
-
-      return `${text.slice(0, Math.max(0, maxChars - 1))}…`;
+      return DataverseToolsTemplateHelpers.truncateText(text, maxChars);
     }
 
     function normalizeCardinality(value) {
-      const normalized = (value || '').trim().toUpperCase();
-      if (normalized === 'ONE') {
-        return '1';
-      }
-
-      if (normalized === 'MANY') {
-        return 'N';
-      }
-
-      return normalized;
+      return DataverseToolsTemplateHelpers.normalizeCardinality(value);
     }
 
     function normalizeFieldTypeName(value) {
-      const normalized = (value || '').trim();
-      if (!normalized) {
-        return 'Unknown';
-      }
-
-      return normalized.replace(/type$/i, '');
+      return DataverseToolsTemplateHelpers.normalizeFieldTypeName(value);
     }
 
     function screenToWorld(clientX, clientY) {

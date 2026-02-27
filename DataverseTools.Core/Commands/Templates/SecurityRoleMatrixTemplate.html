@@ -67,7 +67,7 @@
                 <option value="">Select solution...</option>
             </select>
             <select id="searchScopeSelect" disabled>
-                <option value="solution">Search: Solution (roles)</option>
+                <option value="role">Search: Security Roles</option>
                 <option value="table">Search: Tables</option>
             </select>
             <div class="compare-actions">
@@ -102,6 +102,7 @@
         </section>
     </section>
 </div>
+<script src="./TemplateJsHelpers.js"></script>
 <script src="./SharedScripts.js"></script>
 <script>
     const state = {
@@ -182,17 +183,11 @@
     }
 
     function tokens(text) {
-        return norm(text).split(/\s+/).map(item => item.trim()).filter(item => item.length > 0);
+        return DataverseToolsTemplateHelpers.tokens(text);
     }
 
     function includesAll(haystack, requiredTokens) {
-        for (const token of requiredTokens) {
-            if (!haystack.includes(token)) {
-                return false;
-            }
-        }
-
-        return true;
+        return DataverseToolsTemplateHelpers.includesAll(haystack, requiredTokens);
     }
 
     function roleIndex(roleId) {
@@ -270,7 +265,7 @@
 
     function applyFilters() {
         const queryTokens = tokens(searchInput.value || "");
-        const scope = searchScopeSelect.value || "solution";
+        const scope = searchScopeSelect.value || "role";
         const matchedTablesByRoleId = {};
 
         state.filteredRoles = state.roles.filter(role => {

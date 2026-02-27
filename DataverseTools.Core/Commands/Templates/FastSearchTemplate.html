@@ -56,6 +56,7 @@
     <div id="translatedQueryLabel">Translated query (FetchXML)</div>
     <div id="translatedQueryValue"></div>
   </div>
+  <script src="./TemplateJsHelpers.js"></script>
   <script src="./SharedScripts.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
   <script>
@@ -431,45 +432,7 @@ GROUP BY a.name`
     }
 
     function getActiveSources(text) {
-      const sources = [];
-
-      const fromFirst = text.match(/\bFROM\s+([A-Za-z0-9_]+)(?:\s+(?:AS\s+)?([A-Za-z0-9_]+))?/i);
-      if (fromFirst && fromFirst[1]) {
-        const table = fromFirst[1].toLowerCase();
-        const alias = fromFirst[2] ? fromFirst[2].toLowerCase() : table;
-        sources.push({ table, name: alias });
-        if (alias !== table) {
-          sources.push({ table, name: table });
-        }
-      }
-
-      const joinMatches = text.matchAll(/\bINNER\s+JOIN\s+([A-Za-z0-9_]+)(?:\s+(?:AS\s+)?([A-Za-z0-9_]+))?/ig);
-      for (const match of joinMatches) {
-        if (match[1]) {
-          const table = match[1].toLowerCase();
-          const alias = match[2] ? match[2].toLowerCase() : table;
-          sources.push({ table, name: alias });
-        }
-      }
-
-      if (sources.length === 0) {
-        const selectFirst = text.match(/\bSELECT\b[\s\S]*?\bFROM\s+([A-Za-z0-9_]+)/i);
-        if (selectFirst && selectFirst[1]) {
-          sources.push({ table: selectFirst[1].toLowerCase(), name: selectFirst[1].toLowerCase() });
-        }
-      }
-
-      const unique = [];
-      const seen = new Set();
-      sources.forEach(source => {
-        const key = `${source.table}|${source.name}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          unique.push(source);
-        }
-      });
-
-      return unique;
+      return DataverseToolsTemplateHelpers.getActiveSources(text);
     }
 
     function buildFieldSuggestions(activeSources, sourceQualifier) {
@@ -508,42 +471,11 @@ GROUP BY a.name`
     }
 
     function detectSourceQualifier(text) {
-      const match = text.match(/([A-Za-z0-9_]+)\.[A-Za-z0-9_]*$/i);
-      return match && match[1] ? match[1].toLowerCase() : null;
+      return DataverseToolsTemplateHelpers.detectSourceQualifier(text);
     }
 
     function detectCompletionContext(text) {
-      const normalized = text.toUpperCase();
-      if (/\bFROM\s+[A-Z0-9_]*$/i.test(normalized)) {
-        return 'from';
-      }
-
-      if (/\bINNER\s+JOIN\s+[A-Z0-9_]*$/i.test(normalized)) {
-        return 'join';
-      }
-
-      if (/\bON\s+[A-Z0-9_\.\s=]*$/i.test(normalized)) {
-        return 'on';
-      }
-
-      const tail = normalized.slice(-100);
-      if (tail.includes('SELECT')) {
-        return 'select';
-      }
-
-      if (tail.includes('WHERE')) {
-        return 'where';
-      }
-
-      if (tail.includes('GROUP BY')) {
-        return 'group';
-      }
-
-      if (tail.includes('ORDER BY')) {
-        return 'order';
-      }
-
-      return 'general';
+      return DataverseToolsTemplateHelpers.detectCompletionContext(text);
     }
 
     document.getElementById('searchBtn').addEventListener('click', async () => {

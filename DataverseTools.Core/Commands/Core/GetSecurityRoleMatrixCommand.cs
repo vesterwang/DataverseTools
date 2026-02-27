@@ -162,6 +162,13 @@ public sealed class GetSecurityRoleMatrixCommand : IToolCommand
             }
 
             if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                && path.Equals("/TemplateJsHelpers.js", StringComparison.OrdinalIgnoreCase))
+            {
+                await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetTemplateJsHelpers(), "application/javascript; charset=utf-8", HttpStatusCode.OK);
+                return false;
+            }
+
+            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
                 && path.Equals("/api/matrix", StringComparison.OrdinalIgnoreCase))
             {
                 var solutionUniqueName = context.Request.QueryString["solution"];
