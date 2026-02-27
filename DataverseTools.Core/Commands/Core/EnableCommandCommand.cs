@@ -7,6 +7,7 @@ public sealed class EnableCommandCommand : IToolCommand
     public string Name => "Enable-Command";
     public string Description => "Enables a previously disabled command.";
     public string Usage => "Usage: Enable-Command -Name <Verb-Noun>";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Name", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)

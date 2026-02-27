@@ -3,6 +3,7 @@ namespace DataverseTools.Core.Runtime;
 public interface IToolCommand
 {
     string Name { get; }
+    IReadOnlyList<string> Aliases => [];
     string Description { get; }
     string Usage { get; }
     bool SuppressProgressIndicator => false;

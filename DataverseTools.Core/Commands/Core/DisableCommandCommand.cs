@@ -18,6 +18,7 @@ public sealed class DisableCommandCommand : IToolCommand
     public string Name => "Disable-Command";
     public string Description => "Disables a command so it is removed from active command list.";
     public string Usage => "Usage: Disable-Command -Name <Verb-Noun>";
+    public bool RequiresActiveEnvironment => false;
 
     [CommandArgument("Name", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)

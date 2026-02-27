@@ -68,11 +68,21 @@ internal sealed class CommandLineEditor
 			{
 				if (cursorIndex > 0)
 				{
+					var canBackspaceInPlace = CanBackspaceInPlace(cursorIndex, input.Length);
+					var removedInputIndex = cursorIndex - 1;
 					input.Remove(cursorIndex - 1, 1);
 					cursorIndex--;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
+					var currentInput = input.ToString();
+					if (canBackspaceInPlace)
+					{
+						BackspaceCharacterInPlace(prompt, currentInput, removedInputIndex, cursorIndex, ref renderState);
+					}
+					else
+					{
+						RewriteLine(prompt, currentInput, cursorIndex, ref renderState, promptHighlight);
+					}
 				}
 
 				continue;
@@ -169,11 +179,20 @@ internal sealed class CommandLineEditor
 
 				if (!char.IsControl(key.KeyChar))
 				{
+					var canWriteInPlace = CanWriteCharacterInPlace(cursorIndex, input.Length);
 					input.Insert(cursorIndex, key.KeyChar);
 					cursorIndex++;
 					_commandHistory.ResetNavigation();
 					_completionState.Reset();
-					RewriteLine(prompt, input.ToString(), cursorIndex, ref renderState, promptHighlight);
+					var currentInput = input.ToString();
+					if (canWriteInPlace)
+					{
+						WriteCharacterInPlace(key.KeyChar, prompt, currentInput, ref renderState);
+					}
+					else
+					{
+						RewriteLine(prompt, currentInput, cursorIndex, ref renderState, promptHighlight);
+					}
 				}
 			}
 		}
@@ -197,14 +216,13 @@ internal sealed class CommandLineEditor
 
 		if (tokens.Count == 1 && !endsWithSpace)
 		{
-			var prefix = tokens[0];
+			var prefix = ResolveCompletionPrefix(tokens[0], CompletionMode.Command, null);
 			var matches = CommandCompletion.GetCommandMatches(_runtime.RegisteredCommands, prefix);
 			return ApplyCompletion(matches, prefix, CompletionMode.Command, null, input);
 		}
 
 		var commandName = tokens[0];
-		var command = _runtime.RegisteredCommands.FirstOrDefault(candidate =>
-			candidate.Name.Equals(commandName, StringComparison.OrdinalIgnoreCase));
+		var command = ResolveCommandForTabCompletion(_runtime.RegisteredCommands, commandName);
 
 		if (command is null)
 		{
@@ -216,6 +234,7 @@ internal sealed class CommandLineEditor
 		{
 			argumentPrefix = tokens[^1];
 		}
+		argumentPrefix = ResolveCompletionPrefix(argumentPrefix, CompletionMode.Argument, command.Name);
 
 		var normalizedPrefix = argumentPrefix.StartsWith('-') ? argumentPrefix[1..] : argumentPrefix;
 		var assignedKeys = GetAssignedArgumentKeys(tokens);
@@ -223,7 +242,58 @@ internal sealed class CommandLineEditor
 			.Select(match => $"-{match}")
 			.ToArray();
 
-		return ApplyCompletion(argumentMatches, argumentPrefix, CompletionMode.Argument, commandName, input);
+		return ApplyCompletion(argumentMatches, argumentPrefix, CompletionMode.Argument, command.Name, input);
+	}
+
+	internal static IToolCommand? ResolveCommandForTabCompletion(IEnumerable<IToolCommand> commands, string commandName)
+	{
+		return commands.FirstOrDefault(candidate =>
+			candidate.Name.Equals(commandName, StringComparison.OrdinalIgnoreCase)
+			|| candidate.Aliases.Any(alias => alias.Equals(commandName, StringComparison.OrdinalIgnoreCase)));
+	}
+
+	internal string ResolveCompletionPrefix(string currentPrefix, CompletionMode mode, string? commandName)
+	{
+		return ResolveCompletionPrefix(
+			currentPrefix,
+			mode,
+			commandName,
+			_completionState.Mode,
+			_completionState.Prefix,
+			_completionState.CommandName,
+			_completionState.Matches);
+	}
+
+	internal static string ResolveCompletionPrefix(
+		string currentPrefix,
+		CompletionMode mode,
+		string? commandName,
+		CompletionMode stateMode,
+		string statePrefix,
+		string? stateCommandName,
+		IReadOnlyList<string> stateMatches)
+	{
+		if (stateMode != mode)
+		{
+			return currentPrefix;
+		}
+
+		if (!string.Equals(commandName, stateCommandName, StringComparison.OrdinalIgnoreCase))
+		{
+			return currentPrefix;
+		}
+
+		if (stateMatches.Count <= 1)
+		{
+			return currentPrefix;
+		}
+
+		if (stateMatches.Any(match => match.Equals(currentPrefix, StringComparison.OrdinalIgnoreCase)))
+		{
+			return statePrefix;
+		}
+
+		return currentPrefix;
 	}
 
 	private bool ApplyCompletion(
@@ -517,6 +587,61 @@ internal sealed class CommandLineEditor
 	{
 		var searchLine = $"(reverse-i-search)`{query}': {match}";
 		RewriteAbsoluteLine(searchLine, searchLine.Length, ref renderState);
+	}
+
+	internal static bool CanWriteCharacterInPlace(int cursorIndex, int inputLength)
+	{
+		return cursorIndex >= 0
+			&& inputLength >= 0
+			&& cursorIndex == inputLength;
+	}
+
+	internal static bool CanBackspaceInPlace(int cursorIndex, int inputLength)
+	{
+		return cursorIndex > 0
+			&& inputLength > 0
+			&& cursorIndex == inputLength;
+	}
+
+	private static void WriteCharacterInPlace(char character, string prompt, string input, ref LineRenderState renderState)
+	{
+		Console.Write(character);
+		var width = GetConsoleWidth();
+		var content = prompt + input;
+		renderState = renderState with
+		{
+			RenderedLineCount = CalculateRenderedLineCount(content, renderState.StartLeft, width)
+		};
+	}
+
+	private static void BackspaceCharacterInPlace(
+		string prompt,
+		string input,
+		int removedInputIndex,
+		int cursorIndex,
+		ref LineRenderState renderState)
+	{
+		var width = GetConsoleWidth();
+		var removedPosition = CalculateCursorPosition(
+			renderState.StartLeft,
+			renderState.StartTop,
+			prompt.Length + removedInputIndex,
+			width);
+		SetCursorPositionSafe(removedPosition.Left, removedPosition.Top);
+		Console.Write(' ');
+
+		var newCursorPosition = CalculateCursorPosition(
+			renderState.StartLeft,
+			renderState.StartTop,
+			prompt.Length + cursorIndex,
+			width);
+		SetCursorPositionSafe(newCursorPosition.Left, newCursorPosition.Top);
+
+		var content = prompt + input;
+		renderState = renderState with
+		{
+			RenderedLineCount = CalculateRenderedLineCount(content, renderState.StartLeft, width)
+		};
 	}
 
 	private static void WritePrompt(string prompt, PromptHighlight promptHighlight)

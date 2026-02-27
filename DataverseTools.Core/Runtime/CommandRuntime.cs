@@ -9,6 +9,7 @@ public sealed class CommandRuntime : IAsyncDisposable
 {
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IToolCommand> allCommands = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> commandAliases = new(StringComparer.OrdinalIgnoreCase);
     private readonly CommandContext context;
     private readonly TimeSpan progressIndicatorInterval;
     private readonly ScheduledTaskWorker? scheduledTaskWorker;
@@ -102,11 +103,31 @@ public sealed class CommandRuntime : IAsyncDisposable
 
     private bool IsCommandRegistered(string commandName)
     {
-        return commands.ContainsKey(commandName);
+        return commands.ContainsKey(commandName)
+            || commandAliases.ContainsKey(commandName);
     }
 
     private void RefreshCommandSnapshots()
     {
+        commandAliases.Clear();
+        foreach (var command in commands.Values)
+        {
+            foreach (var alias in command.Aliases)
+            {
+                if (string.IsNullOrWhiteSpace(alias))
+                {
+                    continue;
+                }
+
+                if (commands.ContainsKey(alias) || commandAliases.ContainsKey(alias))
+                {
+                    continue;
+                }
+
+                commandAliases[alias] = command.Name;
+            }
+        }
+
         context.Commands = commands.Values.ToArray();
         context.AllCommands = allCommands.Values.ToArray();
     }
@@ -122,10 +143,24 @@ public sealed class CommandRuntime : IAsyncDisposable
         var resolvedCommandName = parseResult.Value.commandName;
         if (!commands.TryGetValue(resolvedCommandName, out var command))
         {
-            var matches = FuzzyCommandMatcher.FindMatches(resolvedCommandName, commands.Keys);
+            if (commandAliases.TryGetValue(resolvedCommandName, out var aliasedCommandName)
+                && commands.TryGetValue(aliasedCommandName, out var aliasedCommand))
+            {
+                resolvedCommandName = aliasedCommandName;
+                command = aliasedCommand;
+            }
+        }
+
+        if (command is null)
+        {
+            var candidateNames = commands.Keys.Concat(commandAliases.Keys).Distinct(StringComparer.OrdinalIgnoreCase);
+            var matches = FuzzyCommandMatcher.FindMatches(resolvedCommandName, candidateNames);
             if (matches.Count == 1)
             {
-                resolvedCommandName = matches[0];
+                var matchedName = matches[0];
+                resolvedCommandName = commandAliases.TryGetValue(matchedName, out var targetName)
+                    ? targetName
+                    : matchedName;
                 command = commands[resolvedCommandName];
                 await context.Output.WriteLineAsync($"Unknown command '{parseResult.Value.commandName}'. Did you mean '{resolvedCommandName}'?");
             }
