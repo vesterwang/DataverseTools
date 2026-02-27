@@ -127,6 +127,46 @@ public class CommandLineEditorLayoutTests
         Assert.Equal("import", resolved);
     }
 
+    [Fact]
+    public void TryResolveArgumentValueCompletion_WithValuePrefix_ReturnsArgumentAndPrefix()
+    {
+        var resolved = global::CommandLineEditor.TryResolveArgumentValueCompletion(
+            ["Use-Environment", "-Name", "de"],
+            endsWithSpace: false,
+            out var argumentKey,
+            out var valuePrefix);
+
+        Assert.True(resolved);
+        Assert.Equal("Name", argumentKey);
+        Assert.Equal("de", valuePrefix);
+    }
+
+    [Fact]
+    public void TryResolveArgumentValueCompletion_AfterArgumentKeySpace_ReturnsEmptyPrefix()
+    {
+        var resolved = global::CommandLineEditor.TryResolveArgumentValueCompletion(
+            ["Use-Environment", "-Name"],
+            endsWithSpace: true,
+            out var argumentKey,
+            out var valuePrefix);
+
+        Assert.True(resolved);
+        Assert.Equal("Name", argumentKey);
+        Assert.Equal(string.Empty, valuePrefix);
+    }
+
+    [Fact]
+    public void TryResolveArgumentValueCompletion_WhileTypingArgumentName_ReturnsFalse()
+    {
+        var resolved = global::CommandLineEditor.TryResolveArgumentValueCompletion(
+            ["Use-Environment", "-Na"],
+            endsWithSpace: false,
+            out _,
+            out _);
+
+        Assert.False(resolved);
+    }
+
     private sealed class CommandWithAlias : DataverseTools.Core.Runtime.IToolCommand
     {
         public string Name => "Test-Args";

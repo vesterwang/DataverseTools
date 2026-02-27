@@ -2,7 +2,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Core;
 
-public sealed class EnableCommandCommand : IToolCommand
+public sealed class EnableCommandCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Enable-Command";
     public string Description => "Enables a previously disabled command.";
@@ -34,5 +34,24 @@ public sealed class EnableCommandCommand : IToolCommand
         await context.ConfigurationStore.SaveAsync(context.Configuration, cancellationToken);
         await context.Output.WriteLineAsync($"Command '{disabledCommandName}' enabled.");
         return 0;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Name", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return context.Configuration.DisabledCommands
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToArray();
     }
 }

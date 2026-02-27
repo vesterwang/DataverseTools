@@ -2,7 +2,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Environment;
 
-public sealed class UseEnvironmentCommand : IToolCommand
+public sealed class UseEnvironmentCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Use-Environment";
     public string Description => "Sets active environment and saves it as default.";
@@ -27,5 +27,25 @@ public sealed class UseEnvironmentCommand : IToolCommand
         context.InvalidateConnection();
         await context.Output.WriteLineAsync($"Active environment: {name}");
         return 0;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Name", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return context.Configuration.Environments
+            .Select(environment => environment.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToArray();
     }
 }

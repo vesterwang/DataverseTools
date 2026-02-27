@@ -107,6 +107,7 @@ This lists all available built-in and plugin commands.
 Interactive shell tips:
 
 - Use Left/Right arrows to move the cursor while editing.
+- Press Tab to autocomplete command names, argument names, and config-backed argument values (for example environment names, disabled command names, and scheduled task ids).
 - Press Ctrl+R for reverse history search.
 - Press Ctrl+C to cancel the current input and return to the prompt (or interrupt a running command).
 

@@ -3,7 +3,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Solution;
 
-public sealed class DeploySolutionCommand : IToolCommand
+public sealed class DeploySolutionCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     private readonly ISolutionCommandOperations operations;
 
@@ -85,5 +85,26 @@ public sealed class DeploySolutionCommand : IToolCommand
         await context.Output.WriteLineAsync(
             $"Solution deployed: {uniqueName} ({sourceEnvironmentName} -> {destinationEnvironmentName}), bytes: {package.Length}");
         return 0;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Source", StringComparison.OrdinalIgnoreCase)
+            && !argumentName.Equals("Destination", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return context.Configuration.Environments
+            .Select(environment => environment.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToArray();
     }
 }

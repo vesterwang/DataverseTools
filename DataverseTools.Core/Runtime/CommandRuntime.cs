@@ -52,6 +52,15 @@ public sealed class CommandRuntime : IAsyncDisposable
 
     public IReadOnlyCollection<IToolCommand> RegisteredCommands => commands.Values;
 
+    public IReadOnlyList<string> GetArgumentValueMatches(
+        IToolCommand command,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        return CommandArgumentValueCompletion.GetArgumentValueMatches(context, command, argumentName, assignedArguments, prefix);
+    }
+
     public void RegisterModule(IToolModule module)
     {
         foreach (var command in module.GetCommands())

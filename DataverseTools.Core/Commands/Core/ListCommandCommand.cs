@@ -3,6 +3,7 @@ using DataverseTools.Core.Runtime;
 namespace DataverseTools.Core.Commands.Core;
 
 public sealed class ListCommandCommand : IToolCommand
+    , IArgumentValueCompletionProvider
 {
     public string Name => "List-Command";
     public string Description => "Lists commands with optional category/name filters.";
@@ -88,5 +89,26 @@ public sealed class ListCommandCommand : IToolCommand
         }
         
         return $"\u001b[9m{value}\u001b[0m";
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Category", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return context.AllCommands
+            .Select(command => command.GetCategory())
+            .Where(category => !string.IsNullOrWhiteSpace(category))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 }

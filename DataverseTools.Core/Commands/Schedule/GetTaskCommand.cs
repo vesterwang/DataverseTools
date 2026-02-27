@@ -3,7 +3,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Schedule;
 
-public sealed class GetTaskCommand : IToolCommand
+public sealed class GetTaskCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Get-Task";
     public string Description => "Lists scheduled tasks and their current status.";
@@ -68,5 +68,33 @@ public sealed class GetTaskCommand : IToolCommand
         }
 
         return 0;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (argumentName.Equals("Status", StringComparison.OrdinalIgnoreCase))
+        {
+            return ScheduledTaskStatus.All;
+        }
+
+        if (!argumentName.Equals("Id", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        lock (context.ScheduledTaskSyncRoot)
+        {
+            return context.Configuration.ScheduledTasks
+                .Select(task => task.Id)
+                .Where(taskId => !string.IsNullOrWhiteSpace(taskId))
+                .ToArray();
+        }
     }
 }

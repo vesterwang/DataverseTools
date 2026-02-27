@@ -2,7 +2,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Core;
 
-public sealed class GetHelpCommand : IToolCommand
+public sealed class GetHelpCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Get-Help";
     public IReadOnlyList<string> Aliases => ["Help", "?"];
@@ -35,5 +35,25 @@ public sealed class GetHelpCommand : IToolCommand
 
         await context.Output.WriteLineAsync(command.Usage);
         return 0;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Name", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return context.AllCommands
+            .Select(command => command.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToArray();
     }
 }

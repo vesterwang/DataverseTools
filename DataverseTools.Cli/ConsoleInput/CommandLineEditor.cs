@@ -229,6 +229,14 @@ internal sealed class CommandLineEditor
 			return false;
 		}
 
+		if (TryResolveArgumentValueCompletion(tokens, endsWithSpace, out var argumentKey, out var valuePrefix))
+		{
+			valuePrefix = ResolveCompletionPrefix(valuePrefix, CompletionMode.ArgumentValue, command.Name);
+			var assignedArguments = GetAssignedArguments(tokens);
+			var valueMatches = _runtime.GetArgumentValueMatches(command, argumentKey, assignedArguments, valuePrefix);
+			return ApplyCompletion(valueMatches, valuePrefix, CompletionMode.ArgumentValue, command.Name, input);
+		}
+
 		var argumentPrefix = string.Empty;
 		if (!endsWithSpace)
 		{
@@ -243,6 +251,54 @@ internal sealed class CommandLineEditor
 			.ToArray();
 
 		return ApplyCompletion(argumentMatches, argumentPrefix, CompletionMode.Argument, command.Name, input);
+	}
+
+	internal static bool TryResolveArgumentValueCompletion(
+		IReadOnlyList<string> tokens,
+		bool endsWithSpace,
+		out string argumentKey,
+		out string valuePrefix)
+	{
+		argumentKey = string.Empty;
+		valuePrefix = string.Empty;
+
+		if (tokens.Count < 2)
+		{
+			return false;
+		}
+
+		if (endsWithSpace)
+		{
+			var lastToken = tokens[^1];
+			if (!lastToken.StartsWith('-'))
+			{
+				return false;
+			}
+
+			argumentKey = lastToken.TrimStart('-');
+			return !string.IsNullOrWhiteSpace(argumentKey);
+		}
+
+		var currentToken = tokens[^1];
+		if (currentToken.StartsWith('-') || tokens.Count < 3)
+		{
+			return false;
+		}
+
+		var previousToken = tokens[^2];
+		if (!previousToken.StartsWith('-'))
+		{
+			return false;
+		}
+
+		argumentKey = previousToken.TrimStart('-');
+		if (string.IsNullOrWhiteSpace(argumentKey))
+		{
+			return false;
+		}
+
+		valuePrefix = currentToken;
+		return true;
 	}
 
 	internal static IToolCommand? ResolveCommandForTabCompletion(IEnumerable<IToolCommand> commands, string commandName)
@@ -382,6 +438,37 @@ internal sealed class CommandLineEditor
 				assigned.Add(key);
 				index++;
 			}
+		}
+
+		return assigned;
+	}
+
+	private static Dictionary<string, string> GetAssignedArguments(IReadOnlyList<string> tokens)
+	{
+		var assigned = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+		for (var index = 1; index < tokens.Count; index++)
+		{
+			var token = tokens[index];
+			if (!token.StartsWith('-'))
+			{
+				continue;
+			}
+
+			var key = token.TrimStart('-');
+			if (string.IsNullOrWhiteSpace(key))
+			{
+				continue;
+			}
+
+			var value = "true";
+			if (index + 1 < tokens.Count && !tokens[index + 1].StartsWith('-'))
+			{
+				value = tokens[index + 1];
+				index++;
+			}
+
+			assigned[key] = value;
 		}
 
 		return assigned;

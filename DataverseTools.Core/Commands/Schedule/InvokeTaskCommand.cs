@@ -3,7 +3,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Schedule;
 
-public sealed class InvokeTaskCommand : IToolCommand
+public sealed class InvokeTaskCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Invoke-Task";
     public string Description => "Executes a scheduled task immediately.";
@@ -69,5 +69,28 @@ public sealed class InvokeTaskCommand : IToolCommand
         await context.ConfigurationStore.SaveAsync(context.Configuration, cancellationToken);
         await context.Output.WriteLineAsync($"Task '{task.Id}' finished with exit code {exitCode}.");
         return exitCode == 0 ? 0 : 1;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Id", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        lock (context.ScheduledTaskSyncRoot)
+        {
+            return context.Configuration.ScheduledTasks
+                .Select(task => task.Id)
+                .Where(taskId => !string.IsNullOrWhiteSpace(taskId))
+                .ToArray();
+        }
     }
 }
