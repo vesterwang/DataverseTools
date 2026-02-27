@@ -14,7 +14,7 @@ public class SecurityRoleMatrixCommandTests
     {
         var output = new StringWriter();
         var uiRunner = new FakeSecurityRoleMatrixUiRunner();
-        var command = new GetSecurityRoleMatrixCommand(uiRunner);
+        var command = new OpenSecurityRoleMatrixCommand(uiRunner);
         var runtime = CreateRuntimeWithActiveEnvironment(output, command);
 
         var exitCode = await runtime.ExecuteAsync("Open-SecurityRoleMatrix", CancellationToken.None);
@@ -29,7 +29,7 @@ public class SecurityRoleMatrixCommandTests
     public async Task GetSecurityRoleMatrix_WithUnexpectedArgument_ReturnsUsageError()
     {
         var output = new StringWriter();
-        var command = new GetSecurityRoleMatrixCommand(new FakeSecurityRoleMatrixUiRunner());
+        var command = new OpenSecurityRoleMatrixCommand(new FakeSecurityRoleMatrixUiRunner());
         var runtime = CreateRuntimeWithActiveEnvironment(output, command);
 
         var exitCode = await runtime.ExecuteAsync("Open-SecurityRoleMatrix -Name invalid", CancellationToken.None);
@@ -46,7 +46,7 @@ public class SecurityRoleMatrixCommandTests
         {
             Handler = (_, _, _, _, _) => throw new InvalidOperationException("ui failed")
         };
-        var command = new GetSecurityRoleMatrixCommand(uiRunner);
+        var command = new OpenSecurityRoleMatrixCommand(uiRunner);
         var runtime = CreateRuntimeWithActiveEnvironment(output, command);
 
         var exitCode = await runtime.ExecuteAsync("Open-SecurityRoleMatrix", CancellationToken.None);
@@ -84,7 +84,7 @@ public class SecurityRoleMatrixCommandTests
         return runtime;
     }
 
-    private sealed class FakeSecurityRoleMatrixUiRunner : GetSecurityRoleMatrixCommand.ISecurityRoleMatrixUiRunner
+    private sealed class FakeSecurityRoleMatrixUiRunner : OpenSecurityRoleMatrixCommand.ISecurityRoleMatrixUiRunner
     {
         public Func<TextWriter, ServiceClient, string, string?, CancellationToken, Task<int>>? Handler { get; init; }
         public bool WasInvoked { get; private set; }
@@ -134,3 +134,4 @@ public class SecurityRoleMatrixCommandTests
         }
     }
 }
+

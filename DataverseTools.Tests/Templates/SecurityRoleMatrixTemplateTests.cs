@@ -10,6 +10,8 @@ public class SecurityRoleMatrixTemplateTests
         var html = TemplateTestReflectionHelper.RenderTemplate("SecurityRoleMatrixTemplate.html");
 
         Assert.Contains("id=\"solutionSelect\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"roleSearchInput\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"tableSearchInput\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"roleList\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"compareButton\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"detailContent\"", html, StringComparison.Ordinal);
@@ -20,7 +22,7 @@ public class SecurityRoleMatrixTemplateTests
     public void BuildHtml_ReplacesEnvironmentInfoToken()
     {
         var html = TemplateTestReflectionHelper.InvokeBuildHtml(
-            typeof(GetSecurityRoleMatrixCommand),
+            typeof(OpenSecurityRoleMatrixCommand),
             "BrowserSecurityRoleMatrixUiRunner",
             "dev",
             "https://org.crm.dynamics.com");
@@ -29,3 +31,4 @@ public class SecurityRoleMatrixTemplateTests
         Assert.DoesNotContain("{{ENVIRONMENT_INFO_HTML}}", html, StringComparison.Ordinal);
     }
 }
+

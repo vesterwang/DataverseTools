@@ -16,7 +16,7 @@ using System.Text.Json;
 
 namespace DataverseTools.Core.Commands.Core;
 
-public sealed class GetSecurityRoleMatrixCommand : IToolCommand
+public sealed class OpenSecurityRoleMatrixCommand : IToolCommand
 {
     private readonly ISecurityRoleMatrixUiRunner uiRunner;
 
@@ -1030,12 +1030,12 @@ public sealed class GetSecurityRoleMatrixCommand : IToolCommand
         private sealed record TableIdentity(string LogicalName, string DisplayName);
     }
 
-    public GetSecurityRoleMatrixCommand()
+    public OpenSecurityRoleMatrixCommand()
         : this(new BrowserSecurityRoleMatrixUiRunner(new DefaultUrlLauncher(), new DefaultSecurityRoleMatrixProvider()))
     {
     }
 
-    public GetSecurityRoleMatrixCommand(ISecurityRoleMatrixUiRunner uiRunner)
+    public OpenSecurityRoleMatrixCommand(ISecurityRoleMatrixUiRunner uiRunner)
     {
         this.uiRunner = uiRunner ?? throw new ArgumentNullException(nameof(uiRunner));
     }
@@ -1122,3 +1122,4 @@ public sealed class GetSecurityRoleMatrixCommand : IToolCommand
         string UniqueName,
         string FriendlyName);
 }
+
