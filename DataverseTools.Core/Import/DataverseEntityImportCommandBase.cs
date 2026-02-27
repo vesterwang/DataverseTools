@@ -9,6 +9,8 @@ namespace DataverseTools.Core.Import;
 
 public abstract class DataverseEntityImportCommandBase
 {
+    private CommandContext? commandContext;
+
     public abstract string Name { get; }
     public abstract string Description { get; }
 
@@ -18,6 +20,12 @@ public abstract class DataverseEntityImportCommandBase
 
     public virtual bool SuppressProgressIndicator => false;
     public virtual bool RequiresActiveEnvironment => true;
+    protected CommandContext CommandContext => commandContext ?? throw new InvalidOperationException("CommandContext is not initialized.");
+
+    protected void InitializeCommandContext(CommandContext context)
+    {
+        commandContext = context;
+    }
 
     protected async Task<int> ImportRowsAsync(
         CommandContext context,
@@ -27,6 +35,7 @@ public abstract class DataverseEntityImportCommandBase
         Func<ImportExecutionSummary, string> completionMessageFactory,
         CancellationToken cancellationToken)
     {
+        InitializeCommandContext(context);
         var serviceClient = await context.GetOrCreateConnectionAsync(cancellationToken);
 
         var useBatch = ShouldUseBatch(arguments);

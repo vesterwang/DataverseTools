@@ -24,6 +24,7 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
 
     protected async Task<int> ExecuteImportAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
+        InitializeCommandContext(context);
         arguments.TryGetValue<string>(out var csvPath, "Path");
 
         if (!File.Exists(csvPath))
@@ -47,7 +48,7 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
                 HasHeader = hasHeader
             });
 
-            await ValidateDocumentAsync(csvDocument, context, cancellationToken);
+            await ValidateDocumentAsync(csvDocument, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -70,7 +71,7 @@ public abstract class DataverseCsvImportCommandBase : DataverseEntityImportComma
             cancellationToken);
     }
 
-    protected virtual Task ValidateDocumentAsync(CsvDocument csvDocument, CommandContext context, CancellationToken cancellationToken)
+    protected virtual Task ValidateDocumentAsync(CsvDocument csvDocument, CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
     }

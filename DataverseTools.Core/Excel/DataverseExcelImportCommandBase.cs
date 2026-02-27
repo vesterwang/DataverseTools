@@ -25,6 +25,7 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
 
     protected async Task<int> ExecuteImportAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
+        InitializeCommandContext(context);
         arguments.TryGetValue<string>(out var excelPath, "Path");
 
         if (!File.Exists(excelPath))
@@ -51,7 +52,7 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
                 HasHeader = hasHeader
             });
 
-            await ValidateDocumentAsync(excelDocument, context, cancellationToken);
+            await ValidateDocumentAsync(excelDocument, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -74,7 +75,7 @@ public abstract class DataverseExcelImportCommandBase : DataverseEntityImportCom
             cancellationToken);
     }
 
-    protected virtual Task ValidateDocumentAsync(ExcelDocument excelDocument, CommandContext context, CancellationToken cancellationToken)
+    protected virtual Task ValidateDocumentAsync(ExcelDocument excelDocument, CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
     }
