@@ -201,6 +201,7 @@ When the command catalog grows, use these management commands:
 - `Delete-Command -Name <Verb-Noun>` - disables a command and removes it from active command list.
 - `Open-FastSearch` - opens an interactive fast-search UI where admins can enter SQL-style queries and browse paginated results.
 - `Open-MetadataExplorer` - opens an interactive metadata explorer UI for searching tables and columns with detailed column attributes.
+- `Open-SessionLog` - opens the latest CLI session log file from `./logs` using your system default app.
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
@@ -501,6 +502,12 @@ Each CLI session now writes command logs to `./logs` in the current working dire
 - file pattern: `dataverse-tools-yyyyMMdd-HHmmss.log`
 - includes command input lines and command output lines
 - output lines are timestamped to help with action tracking
+
+Open the latest session log with:
+
+```text
+Open-SessionLog
+```
 
 ## Plugin Model
 

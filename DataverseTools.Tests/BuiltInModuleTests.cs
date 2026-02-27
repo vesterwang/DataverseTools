@@ -31,6 +31,7 @@ public class BuiltInModuleTests
         Assert.Contains("Invoke-Batch", text);
         Assert.Contains("Open-FastSearch", text);
         Assert.Contains("Open-MetadataExplorer", text);
+        Assert.Contains("Open-SessionLog", text);
     }
 
     [Fact]
