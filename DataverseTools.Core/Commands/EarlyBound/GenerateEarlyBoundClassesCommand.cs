@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 namespace DataverseTools.Core.Commands.EarlyBound;
 
-public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
+public sealed class GenerateEarlyBoundClassesCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Generate-EarlyBoundClasses";
     public string Description => "Generates or renews early-bound classes using CrmSvcUtil.exe.";
@@ -249,5 +249,23 @@ public sealed class GenerateEarlyBoundClassesCommand : IToolCommand
     private static string Quote(string value)
     {
         return $"\"{value.Replace("\"", "\\\"")}\"";
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("ToolPath", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(context.Configuration.EarlyBoundToolPath))
+        {
+            return [];
+        }
+
+        return [context.Configuration.EarlyBoundToolPath];
     }
 }

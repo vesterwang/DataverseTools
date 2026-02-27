@@ -107,6 +107,7 @@ This lists all available built-in and plugin commands.
 Interactive shell tips:
 
 - Use Left/Right arrows to move the cursor while editing.
+- Press Tab to autocomplete command names, argument names, and config-backed argument values (for example environment names, disabled command names, and scheduled task ids).
 - Press Ctrl+R for reverse history search.
 - Press Ctrl+C to cancel the current input and return to the prompt (or interrupt a running command).
 
@@ -204,7 +205,7 @@ Use `List-Command` to list built-in + plugin commands.
 
 When the command catalog grows, use these management commands:
 
-- `Get-Help -Name <Verb-Noun>` - shows description and usage for one command.
+- `Get-Help -Name <Verb-Noun>` - shows command details (name/category/description/usage), including `Aliases:` when available; accepts command name or alias.
 - `List-Command [-Category <name>] [-Name <text>] [-IncludeDisabled <true|false>]` - lists command name and description with optional filters; disabled commands are shown only when `-IncludeDisabled true`, inside their categories, with strikethrough name styling.
 - `Disable-Command -Name <Verb-Noun>` - disables a command and removes it from active command list.
 - `Enable-Command -Name <Verb-Noun>` - re-enables a previously disabled command.
@@ -213,6 +214,7 @@ When the command catalog grows, use these management commands:
 - `Open-SessionLog` - opens the latest CLI session log file from `./logs` using your system default app.
 - `Open-SessionLogFolder` - opens the `./logs` folder in your system file explorer.
 - `Open-ConfigFile` - opens `dataverse.tools.json` in your system default app/editor.
+- `Clear-Console` - clears current console output (alias: `Clear`).
 - `Open-SecurityRoleMatrix` - opens an interactive matrix of role privileges by table/task for audit reviews.
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
@@ -552,6 +554,13 @@ Open the session logs folder with:
 
 ```text
 Open-SessionLogFolder
+```
+
+Clear current console output with:
+
+```text
+Clear-Console
+Clear
 ```
 
 ## Plugin Model

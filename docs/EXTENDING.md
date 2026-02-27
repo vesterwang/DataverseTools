@@ -167,6 +167,49 @@ public bool SuppressProgressIndicator => true;    // Don't show progress for UI 
 public bool RequiresActiveEnvironment => false;   // This command doesn't need an environment
 ```
 
+## Argument value completion (Tab)
+
+For command-specific value suggestions (for example, `-Name <Tab>`), implement `IArgumentValueCompletionProvider` on your command.
+
+The CLI merges:
+- `[CommandArgument(..., AllowedValues = ...)]` values
+- your command's `IArgumentValueCompletionProvider` suggestions
+
+Example:
+
+```csharp
+using DataverseTools.Core.Runtime;
+
+public sealed class InvokeDeploymentCommand : IToolCommand, IArgumentValueCompletionProvider
+{
+    public string Name => "Invoke-Deployment";
+    public string Description => "Runs a deployment profile.";
+    public string Usage => "Usage: Invoke-Deployment -Profile <name> [-Stage <name>]";
+
+    [CommandArgument("Profile", Required = true)]
+    [CommandArgument("Stage")]
+    public Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(0);
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        if (!argumentName.Equals("Profile", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        // Replace with your own source (file, API, plugin config, etc.)
+        return ["dev", "test", "prod"];
+    }
+}
+```
+
 ## Early-bound inspection
 
 `context.EarlyBoundInspector.GetContextTypes(activeEnvironment)` returns `OrganizationServiceContext` implementations from configured assembly.

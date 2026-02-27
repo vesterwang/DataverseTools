@@ -18,7 +18,9 @@ public class GetHelpCommandTests
         var exitCode = await runtime.ExecuteAsync("Get-Help", CancellationToken.None);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("Usage: Get-Help -Name <Verb-Noun>", output.ToString());
+        var text = output.ToString();
+        Assert.Contains("Usage: Get-Help", text);
+        Assert.Contains("-Name <Verb-Noun>", text);
     }
 
     [Fact]
@@ -47,6 +49,38 @@ public class GetHelpCommandTests
         var text = output.ToString();
         Assert.Contains("Name: List-Command", text);
         Assert.Contains("Usage: List-Command", text);
+        Assert.DoesNotContain("Aliases:", text);
+        Assert.DoesNotContain("Target environment:", text);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CommandWithAlias_PrintsAliasesAndReturnsZero()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Get-Help -Name Clear-Console", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        var text = output.ToString();
+        Assert.Contains("Name: Clear-Console", text);
+        Assert.Contains("Aliases: Clear", text);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AliasName_ResolvesCommandAndReturnsZero()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Get-Help -Name Clear", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        var text = output.ToString();
+        Assert.Contains("Name: Clear-Console", text);
+        Assert.Contains("Aliases: Clear", text);
     }
 
     private static CommandRuntime CreateRuntime(StringWriter output)

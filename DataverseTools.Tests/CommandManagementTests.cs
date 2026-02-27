@@ -156,6 +156,7 @@ public class CommandManagementTests
         Assert.Contains("Get-EarlyBoundInfo", configuration.DisabledCommands);
         Assert.Equal(1, store.SaveCount);
         Assert.DoesNotContain(runtime.RegisteredCommands, command => command.Name.Equals("Get-EarlyBoundInfo", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("Target environment:", output.ToString());
     }
 
     [Fact]
@@ -204,6 +205,7 @@ public class CommandManagementTests
         Assert.DoesNotContain(configuration.DisabledCommands, commandName => commandName.Equals("Get-EarlyBoundInfo", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(1, store.SaveCount);
         Assert.Contains(runtime.RegisteredCommands, command => command.Name.Equals("Get-EarlyBoundInfo", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("Target environment:", output.ToString());
     }
 
     [Fact]

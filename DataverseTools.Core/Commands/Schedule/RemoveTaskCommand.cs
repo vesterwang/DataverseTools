@@ -3,7 +3,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Schedule;
 
-public sealed class RemoveTaskCommand : IToolCommand
+public sealed class RemoveTaskCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Remove-Task";
     public string Description => "Removes a scheduled task definition.";
@@ -36,5 +36,28 @@ public sealed class RemoveTaskCommand : IToolCommand
         await context.ConfigurationStore.SaveAsync(context.Configuration, cancellationToken);
         await context.Output.WriteLineAsync($"Task '{taskId}' removed.");
         return 0;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Id", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        lock (context.ScheduledTaskSyncRoot)
+        {
+            return context.Configuration.ScheduledTasks
+                .Select(task => task.Id)
+                .Where(taskId => !string.IsNullOrWhiteSpace(taskId))
+                .ToArray();
+        }
     }
 }

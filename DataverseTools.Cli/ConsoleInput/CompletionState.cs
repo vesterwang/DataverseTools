@@ -2,7 +2,8 @@ internal enum CompletionMode
 {
 	None,
 	Command,
-	Argument
+	Argument,
+	ArgumentValue
 }
 
 internal sealed class CompletionState

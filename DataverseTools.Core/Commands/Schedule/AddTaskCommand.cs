@@ -3,7 +3,7 @@ using DataverseTools.Core.Runtime;
 
 namespace DataverseTools.Core.Commands.Schedule;
 
-public sealed class AddTaskCommand : IToolCommand
+public sealed class AddTaskCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Add-Task";
     public string Description => "Schedules a command to run in the background.";
@@ -81,5 +81,29 @@ public sealed class AddTaskCommand : IToolCommand
         await context.ConfigurationStore.SaveAsync(context.Configuration, cancellationToken);
         await context.Output.WriteLineAsync($"Task '{task.Id}' scheduled for {task.RunAtUtc:O}.");
         return 0;
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Name", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        lock (context.ScheduledTaskSyncRoot)
+        {
+            return context.Configuration.ScheduledTasks
+                .Select(task => task.Name)
+                .Where(taskName => !string.IsNullOrWhiteSpace(taskName))
+                .Cast<string>()
+                .ToArray();
+        }
     }
 }

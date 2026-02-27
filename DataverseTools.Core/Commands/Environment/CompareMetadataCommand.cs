@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace DataverseTools.Core.Commands.Environment;
 
-public sealed class CompareMetadataCommand : IToolCommand
+public sealed class CompareMetadataCommand : IToolCommand, IArgumentValueCompletionProvider
 {
     public string Name => "Compare-Metadata";
     public string Description => "Compares metadata for an object between two environments.";
@@ -284,5 +284,28 @@ public sealed class CompareMetadataCommand : IToolCommand
                 yield return $"{key}: source='{sourceValue}' target='{targetValue}'";
             }
         }
+    }
+
+    public IEnumerable<string> GetArgumentValueSuggestions(
+        CommandContext context,
+        string argumentName,
+        IReadOnlyDictionary<string, string> assignedArguments,
+        string? prefix)
+    {
+        _ = assignedArguments;
+        _ = prefix;
+
+        if (!argumentName.Equals("Source", StringComparison.OrdinalIgnoreCase)
+            && !argumentName.Equals("SourceEnvironment", StringComparison.OrdinalIgnoreCase)
+            && !argumentName.Equals("Target", StringComparison.OrdinalIgnoreCase)
+            && !argumentName.Equals("TargetEnvironment", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return context.Configuration.Environments
+            .Select(environment => environment.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToArray();
     }
 }
