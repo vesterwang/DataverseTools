@@ -16,7 +16,7 @@ using System.Text.Json;
 
 namespace DataverseTools.Core.Commands.Core;
 
-public sealed class GetSecurityRoleMatrixCommand : IToolCommand
+public sealed class OpenSecurityRoleMatrixCommand : IToolCommand
 {
     private readonly ISecurityRoleMatrixUiRunner uiRunner;
 
@@ -158,6 +158,13 @@ public sealed class GetSecurityRoleMatrixCommand : IToolCommand
                 && path.Equals("/SharedScripts.js", StringComparison.OrdinalIgnoreCase))
             {
                 await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetSharedScripts(), "application/javascript; charset=utf-8", HttpStatusCode.OK);
+                return false;
+            }
+
+            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                && path.Equals("/TemplateJsHelpers.js", StringComparison.OrdinalIgnoreCase))
+            {
+                await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetTemplateJsHelpers(), "application/javascript; charset=utf-8", HttpStatusCode.OK);
                 return false;
             }
 
@@ -1023,12 +1030,12 @@ public sealed class GetSecurityRoleMatrixCommand : IToolCommand
         private sealed record TableIdentity(string LogicalName, string DisplayName);
     }
 
-    public GetSecurityRoleMatrixCommand()
+    public OpenSecurityRoleMatrixCommand()
         : this(new BrowserSecurityRoleMatrixUiRunner(new DefaultUrlLauncher(), new DefaultSecurityRoleMatrixProvider()))
     {
     }
 
-    public GetSecurityRoleMatrixCommand(ISecurityRoleMatrixUiRunner uiRunner)
+    public OpenSecurityRoleMatrixCommand(ISecurityRoleMatrixUiRunner uiRunner)
     {
         this.uiRunner = uiRunner ?? throw new ArgumentNullException(nameof(uiRunner));
     }
@@ -1115,3 +1122,4 @@ public sealed class GetSecurityRoleMatrixCommand : IToolCommand
         string UniqueName,
         string FriendlyName);
 }
+

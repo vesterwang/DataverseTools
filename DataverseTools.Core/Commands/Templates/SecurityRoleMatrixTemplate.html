@@ -66,10 +66,6 @@
             <select id="solutionSelect">
                 <option value="">Select solution...</option>
             </select>
-            <select id="searchScopeSelect" disabled>
-                <option value="solution">Search: Solution (roles)</option>
-                <option value="table">Search: Tables</option>
-            </select>
             <div class="compare-actions">
                 <button id="compareButton" type="button" disabled>Compare</button>
                 <button id="clearCompareButton" type="button" disabled>Clear Compare</button>
@@ -78,8 +74,9 @@
             <button id="closeButton" class="dvt-close-button" type="button">Close</button>
         </div>
         <div class="search-row">
-            <input id="searchInput" type="text" placeholder="Search security roles or tables..." autofocus disabled />
-            <p class="search-hint">Select one solution first. In table search mode, only matched tables and roles defining those tables are shown.</p>
+            <input id="roleSearchInput" type="text" placeholder="Search security roles..." autofocus disabled />
+            <input id="tableSearchInput" type="text" placeholder="Search tables..." disabled />
+            <p class="search-hint">Search rules: <code>account,contact</code> = OR, <code>!acc</code> = exclude contains, <code>%ount</code> = ends with, <code>!%ount</code> = not ending with, <code>^acc</code> = starts with, <code>=account</code> = exact.</p>
         </div>
     </section>
 
@@ -102,6 +99,7 @@
         </section>
     </section>
 </div>
+<script src="./TemplateJsHelpers.js"></script>
 <script src="./SharedScripts.js"></script>
 <script>
     const state = {
@@ -121,8 +119,8 @@
     const clearCompareButton = document.getElementById("clearCompareButton");
     const refreshButton = document.getElementById("refreshButton");
     const closeButton = document.getElementById("closeButton");
-    const searchInput = document.getElementById("searchInput");
-    const searchScopeSelect = document.getElementById("searchScopeSelect");
+    const roleSearchInput = document.getElementById("roleSearchInput");
+    const tableSearchInput = document.getElementById("tableSearchInput");
     const roleList = document.getElementById("roleList");
     const listSummary = document.getElementById("listSummary");
     const detailTitle = document.getElementById("detailTitle");
@@ -145,8 +143,8 @@
         loadMatrix(state.selectedSolution);
     });
 
-    searchInput.addEventListener("input", () => applyFilters());
-    searchScopeSelect.addEventListener("change", () => applyFilters());
+    roleSearchInput.addEventListener("input", () => applyFilters());
+    tableSearchInput.addEventListener("input", () => applyFilters());
 
     compareButton.addEventListener("click", () => {
         if (state.checkedRoleIds.length < 2 || state.checkedRoleIds.length > 4) {
@@ -177,22 +175,12 @@
         DataverseToolsTemplate.requestShutdown("/api/shutdown", true);
     });
 
-    function norm(value) {
-        return (value || "").toString().toLowerCase();
+    function compileSearchQuery(rawQuery) {
+        return DataverseToolsTemplateHelpers.compileSearchQuery(rawQuery);
     }
 
-    function tokens(text) {
-        return norm(text).split(/\s+/).map(item => item.trim()).filter(item => item.length > 0);
-    }
-
-    function includesAll(haystack, requiredTokens) {
-        for (const token of requiredTokens) {
-            if (!haystack.includes(token)) {
-                return false;
-            }
-        }
-
-        return true;
+    function matchesQuery(targets, compiledQuery) {
+        return DataverseToolsTemplateHelpers.matchesQuery(targets, compiledQuery);
     }
 
     function roleIndex(roleId) {
@@ -232,24 +220,19 @@
         return Array.from(byLogicalName.values());
     }
 
-    function getMatchedTablesForRole(roleId, queryTokens) {
+    function getMatchedTablesForRole(roleId, compiledQuery) {
         const assignedTables = getAssignedTableEntriesForRole(roleId);
-        if (queryTokens.length === 0) {
+        if (!compiledQuery || compiledQuery.clauses.length === 0) {
             return assignedTables;
         }
 
         return assignedTables.filter(table => {
-            const haystack = norm(`${table.displayName} ${table.logicalName}`);
-            return includesAll(haystack, queryTokens);
+            return matchesQuery([table.displayName, table.logicalName], compiledQuery);
         });
     }
 
     function tablesForRole(roleId) {
         return getAssignedTableEntriesForRole(roleId).map(table => `${table.displayName} ${table.logicalName}`.trim());
-    }
-
-    function tableSearchTextForRole(roleId) {
-        return norm(tablesForRole(roleId).join(" "));
     }
 
     function assignedPrivilegesForRole(roleId) {
@@ -269,23 +252,23 @@
     }
 
     function applyFilters() {
-        const queryTokens = tokens(searchInput.value || "");
-        const scope = searchScopeSelect.value || "solution";
+        const roleQuery = compileSearchQuery(roleSearchInput.value || "");
+        const tableQuery = compileSearchQuery(tableSearchInput.value || "");
+        const hasTableQuery = tableQuery.clauses.length > 0;
         const matchedTablesByRoleId = {};
 
         state.filteredRoles = state.roles.filter(role => {
-            const roleText = norm(role.roleName);
-            if (scope === "table") {
-                const matchedTables = getMatchedTablesForRole(role.roleId, queryTokens);
-                if (matchedTables.length === 0) {
-                    return false;
-                }
-
-                matchedTablesByRoleId[role.roleId] = matchedTables;
-                return true;
+            if (!matchesQuery([role.roleName], roleQuery)) {
+                return false;
             }
 
-            return includesAll(roleText, queryTokens);
+            const matchedTables = getMatchedTablesForRole(role.roleId, tableQuery);
+            if (hasTableQuery && matchedTables.length === 0) {
+                return false;
+            }
+
+            matchedTablesByRoleId[role.roleId] = matchedTables;
+            return true;
         });
         state.matchedTablesByRoleId = matchedTablesByRoleId;
 
@@ -370,9 +353,8 @@
             const matchedTables = state.matchedTablesByRoleId[role.roleId] || [];
             const right = document.createElement("span");
             right.className = "badge";
-            right.textContent = (searchScopeSelect.value === "table" && tokens(searchInput.value || "").length > 0)
-                ? `${matchedTables.length} matched table(s)`
-                : `${tables.length} table(s)`;
+            const hasTableQuery = compileSearchQuery(tableSearchInput.value || "").clauses.length > 0;
+            right.textContent = hasTableQuery ? `${matchedTables.length} matched table(s)` : `${tables.length} table(s)`;
 
             line.appendChild(left);
             line.appendChild(right);
@@ -441,7 +423,7 @@
         detailSubtitle.textContent = "Privileges grouped by table/area.";
         renderPowerAppsLinks([selectedRole]);
 
-        const tableScopeActive = searchScopeSelect.value === "table" && tokens(searchInput.value || "").length > 0;
+        const tableScopeActive = compileSearchQuery(tableSearchInput.value || "").clauses.length > 0;
         const matchedTables = state.matchedTablesByRoleId[selectedRole.roleId] || [];
         const matchedTableLogicalNames = new Set(matchedTables.map(table => table.logicalName));
         const privileges = assignedPrivilegesForRole(selectedRole.roleId)
@@ -538,7 +520,7 @@
             }
 
             const rows = [];
-            const tableScopeActive = searchScopeSelect.value === "table" && tokens(searchInput.value || "").length > 0;
+            const tableScopeActive = compileSearchQuery(tableSearchInput.value || "").clauses.length > 0;
             const matchedTableLogicalNames = new Set();
             for (const role of compareRoles) {
                 const matched = state.matchedTablesByRoleId[role.roleId] || [];
@@ -627,7 +609,8 @@
         const header = document.createElement("div");
         header.className = "result-section-title";
         const diffCount = rows.filter(row => row.different).length;
-        header.innerHTML = `<strong>${escapeHtml(tableName)}</strong> <span class='diff-chip diff'>Diff: ${diffCount}</span>`;
+        const markerClass = diffCount === 0 ? "same" : "diff";
+        header.innerHTML = `<strong>${escapeHtml(tableName)}</strong> <span class='diff-chip ${markerClass}'>Diff: ${diffCount}</span>`;
         detailContent.appendChild(header);
 
         if (rows.length === 0) {
@@ -694,8 +677,8 @@
     }
 
     function setControlsEnabled(enabled) {
-        searchInput.disabled = !enabled;
-        searchScopeSelect.disabled = !enabled;
+        roleSearchInput.disabled = !enabled;
+        tableSearchInput.disabled = !enabled;
         refreshButton.disabled = !enabled;
         compareButton.disabled = !enabled || state.checkedRoleIds.length < 2 || state.checkedRoleIds.length > 4;
         clearCompareButton.disabled = !enabled || state.compareRoleIds.length < 2;
@@ -709,7 +692,8 @@
         state.selectedRoleId = null;
         state.checkedRoleIds = [];
         state.compareRoleIds = [];
-        searchInput.value = "";
+        roleSearchInput.value = "";
+        tableSearchInput.value = "";
     }
 
     function populateSolutions() {
