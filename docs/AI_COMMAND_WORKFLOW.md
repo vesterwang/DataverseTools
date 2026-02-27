@@ -24,7 +24,7 @@ Requirements:
 
 ## AI acceptance checklist
 
-- [ ] Command appears in `Get-Command`
+- [ ] Command appears in `List-Command`
 - [ ] Usage line exists for invalid/missing args
 - [ ] Environment-sensitive behavior is explicit
 - [ ] Tests added and passing

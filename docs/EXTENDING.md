@@ -83,13 +83,13 @@ public sealed class GetPluginHealthCommand : IToolCommand
 
 If you need custom command wiring, you can still implement `IToolModule`.
 
-Build and copy the plugin DLL to `plugins` folder, then run `Get-Command -Category Plugins.Commands` or `Get-Command -Category Plugins.Import`.
+Build and copy the plugin DLL to `plugins` folder, then run `List-Command -Category Plugins.Commands` or `List-Command -Category Plugins.Import`.
 
 ## Plugin deployment
 
 1. Build your plugin DLL.
 2. Copy it to `plugins` folder next to where CLI runs.
-3. Start CLI and run `Get-Command`.
+3. Start CLI and run `List-Command`.
 
 ## Dataverse access inside command
 
@@ -158,7 +158,7 @@ When implementing `IToolCommand`, you can control command behavior using these p
 
 - **`SuppressProgressIndicator`** (default: `false`) - Set to `true` for UI commands or quick operations that shouldn't show elapsed time progress messages. Example: `Open-FastSearch`, `Open-MetadataExplorer`.
 
-- **`RequiresActiveEnvironment`** (default: `true`) - Set to `false` for commands that don't need a Dataverse environment connection. The runtime skips the environment banner for these commands. Example: `Get-Command`, `Get-Environment`, `Add-Environment`, `Use-Environment`.
+- **`RequiresActiveEnvironment`** (default: `true`) - Set to `false` for commands that don't need a Dataverse environment connection. The runtime skips the environment banner for these commands. Example: `List-Command`, `List-Environment`, `Add-Environment`, `Use-Environment`.
 
 Example:
 

@@ -27,14 +27,14 @@ public static class CliInfo
               dataverse-tools <Command> [<args>]
 
             Common commands:
-              Get-Command
+              List-Command
               Get-Help -Name <Verb-Noun>
               Use-Environment -Name <env>
               Connect-Environment
 
             Examples:
               dataverse-tools
-              dataverse-tools Get-Command
+              dataverse-tools List-Command
               dataverse-tools Get-Help -Name Export-Solution
               dataverse-tools Use-Environment -Name dev
             """;

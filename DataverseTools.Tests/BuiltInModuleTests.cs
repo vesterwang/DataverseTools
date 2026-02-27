@@ -11,13 +11,13 @@ namespace DataverseTools.Tests;
 public class BuiltInModuleTests
 {
     [Fact]
-    public async Task GetCommand_ListsBuiltInCommands()
+    public async Task ListCommand_ListsBuiltInCommands()
     {
         var output = new StringWriter();
         var runtime = CreateRuntime(new ToolsConfiguration(), new EnvironmentSession(), output, out _);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Get-Command", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("List-Command", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         var text = output.ToString();
@@ -28,10 +28,13 @@ public class BuiltInModuleTests
         Assert.Contains("List-OrganizationSetting", text);
         Assert.Contains("Get-OrganizationSetting", text);
         Assert.Contains("Update-OrganizationSetting", text);
+        Assert.Contains("List-Environment", text);
         Assert.Contains("Invoke-Batch", text);
         Assert.Contains("Open-FastSearch", text);
+        Assert.Contains("Open-ConfigFile", text);
         Assert.Contains("Open-MetadataExplorer", text);
         Assert.Contains("Open-SessionLog", text);
+        Assert.Contains("Open-SessionLogFolder", text);
         Assert.Contains("Open-SecurityRoleMatrix", text);
     }
 
@@ -85,6 +88,47 @@ public class BuiltInModuleTests
 
         Assert.Equal(0, exitCode);
         Assert.Equal("dev", session.ActiveEnvironmentName);
+    }
+
+    [Fact]
+    public async Task ListEnvironment_ListsConfiguredEnvironments()
+    {
+        var output = new StringWriter();
+        var configuration = new ToolsConfiguration
+        {
+            Environments =
+            [
+                new EnvironmentDefinition
+                {
+                    Name = "dev",
+                    ConnectionString = "AuthType=OAuth;Url=https://org.crm.dynamics.com;ClientId=app;RedirectUri=http://localhost;"
+                }
+            ]
+        };
+
+        var session = new EnvironmentSession();
+        session.UseEnvironment("dev");
+        var runtime = CreateRuntime(configuration, session, output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("List-Environment", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        var text = output.ToString();
+        Assert.Contains("* dev - https://org.crm.dynamics.com", text);
+    }
+
+    [Fact]
+    public async Task ListEnvironment_CommandNotFound_ReturnsOne()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), new EnvironmentSession(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Get-Environment", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Command 'Get-Environment' not found.", output.ToString());
     }
 
     [Fact]

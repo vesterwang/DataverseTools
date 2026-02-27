@@ -18,7 +18,7 @@ public sealed class GetHelpCommand : IToolCommand
 
         if (command is null)
         {
-            await context.Output.WriteLineAsync($"Command '{commandName}' not found. Run Get-Command to list available commands.");
+            await context.Output.WriteLineAsync($"Command '{commandName}' not found. Run List-Command to list available commands.");
             return 1;
         }
 

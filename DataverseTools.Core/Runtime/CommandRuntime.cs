@@ -8,8 +8,8 @@ namespace DataverseTools.Core.Runtime;
 public sealed class CommandRuntime : IAsyncDisposable
 {
     private readonly Dictionary<string, IToolCommand> commands = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IToolCommand> allCommands = new(StringComparer.OrdinalIgnoreCase);
     private readonly CommandContext context;
-    private readonly HashSet<string> disabledCommands;
     private readonly TimeSpan progressIndicatorInterval;
     private readonly ScheduledTaskWorker? scheduledTaskWorker;
 
@@ -33,9 +33,9 @@ public sealed class CommandRuntime : IAsyncDisposable
             earlyBoundInspector,
             output);
 
-        disabledCommands = new HashSet<string>(configuration.DisabledCommands, StringComparer.OrdinalIgnoreCase);
         this.progressIndicatorInterval = progressIndicatorInterval ?? TimeSpan.FromSeconds(10);
         context.UnregisterCommandHandler = TryUnregisterCommand;
+        context.RegisterCommandHandler = TryRegisterCommand;
         context.IsCommandRegisteredHandler = IsCommandRegistered;
         context.ExecuteCommandLineHandler = ExecuteAsync;
 
@@ -55,7 +55,8 @@ public sealed class CommandRuntime : IAsyncDisposable
     {
         foreach (var command in module.GetCommands())
         {
-            if (disabledCommands.Contains(command.Name))
+            allCommands[command.Name] = command;
+            if (context.Configuration.DisabledCommands.Any(name => name.Equals(command.Name, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
@@ -63,7 +64,7 @@ public sealed class CommandRuntime : IAsyncDisposable
             commands[command.Name] = command;
         }
 
-        context.Commands = commands.Values.ToArray();
+        RefreshCommandSnapshots();
     }
 
     private bool TryUnregisterCommand(string commandName)
@@ -71,15 +72,43 @@ public sealed class CommandRuntime : IAsyncDisposable
         var removed = commands.Remove(commandName);
         if (removed)
         {
-            context.Commands = commands.Values.ToArray();
+            RefreshCommandSnapshots();
         }
 
         return removed;
     }
 
+    private bool TryRegisterCommand(string commandName)
+    {
+        if (commands.ContainsKey(commandName))
+        {
+            return true;
+        }
+
+        if (!allCommands.TryGetValue(commandName, out var command))
+        {
+            return false;
+        }
+
+        if (context.Configuration.DisabledCommands.Any(name => name.Equals(commandName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        commands[commandName] = command;
+        RefreshCommandSnapshots();
+        return true;
+    }
+
     private bool IsCommandRegistered(string commandName)
     {
         return commands.ContainsKey(commandName);
+    }
+
+    private void RefreshCommandSnapshots()
+    {
+        context.Commands = commands.Values.ToArray();
+        context.AllCommands = allCommands.Values.ToArray();
     }
 
     public async Task<int> ExecuteAsync(string commandLine, CancellationToken cancellationToken)
@@ -98,7 +127,7 @@ public sealed class CommandRuntime : IAsyncDisposable
             {
                 resolvedCommandName = matches[0];
                 command = commands[resolvedCommandName];
-                await context.Output.WriteLineAsync($"Command '{parseResult.Value.commandName}' not found. Using '{resolvedCommandName}'.");
+                await context.Output.WriteLineAsync($"Unknown command '{parseResult.Value.commandName}'. Did you mean '{resolvedCommandName}'?");
             }
             else if (matches.Count > 1)
             {
@@ -113,7 +142,7 @@ public sealed class CommandRuntime : IAsyncDisposable
             }
             else
             {
-                await context.Output.WriteLineAsync($"Unknown command '{parseResult.Value.commandName}'. Run Get-Command to list available commands.");
+                await context.Output.WriteLineAsync($"Unknown command '{parseResult.Value.commandName}'. Run List-Command to list available commands.");
                 return 1;
             }
         }

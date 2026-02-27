@@ -17,44 +17,32 @@ public class CommandManagementTests
         {
             DisabledCommands =
             [
-                "Get-WhoAmI"
+                "Get-EarlyBoundInfo"
             ]
         };
         var runtime = CreateRuntime(configuration, output, out _);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("List-Command", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("List-Command -IncludeDisabled true", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         var text = output.ToString();
-        Assert.Contains("Active commands:", text);
+        Assert.Contains("Commands:", text);
         Assert.Contains("[Environment]", text);
         Assert.Contains("[EarlyBound]", text);
-        Assert.Contains("Disabled commands:", text);
-        Assert.Contains("Get-WhoAmI", text);
+        Assert.Contains("- List-Command - Lists commands with optional category/name filters.", text);
+        Assert.Contains("[EarlyBound]", text);
+        Assert.Contains($"{ApplyStrikeThrough("Get-EarlyBoundInfo")} - Shows early-bound context types for active environment.", text);
     }
 
     [Fact]
-    public async Task QueryCommand_RequiresNameArgument()
+    public async Task ListCommand_WithCategoryFilter_ReturnsCategoryCommandsOnly()
     {
         var output = new StringWriter();
         var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Query-Command", CancellationToken.None);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Usage: Query-Command -Name <text>", output.ToString());
-    }
-
-    [Fact]
-    public async Task GetCommand_WithCategory_ReturnsCategoryCommandsOnly()
-    {
-        var output = new StringWriter();
-        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
-        runtime.RegisterModule(new BuiltInModule());
-
-        var exitCode = await runtime.ExecuteAsync("Get-Command -Category EarlyBound", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("List-Command -Category EarlyBound", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         var text = output.ToString();
@@ -64,71 +52,158 @@ public class CommandManagementTests
     }
 
     [Fact]
-    public async Task GetCommand_WithUnknownCategory_WritesNoMatchMessage()
+    public async Task ListCommand_EnvironmentCategory_IncludesCompareMetadata()
     {
         var output = new StringWriter();
         var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Get-Command -Category MissingCategory", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("List-Command -Category Environment", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("No commands found for category 'MissingCategory'", output.ToString());
+        var text = output.ToString();
+        Assert.Contains("[Environment]", text);
+        Assert.Contains("Compare-Metadata", text);
     }
 
     [Fact]
-    public async Task DeleteCommand_RequiresNameArgument()
+    public async Task ListCommand_WithNameFilterAndIncludeDisabled_FiltersBothSets()
     {
         var output = new StringWriter();
-        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
+        var configuration = new ToolsConfiguration
+        {
+            DisabledCommands =
+            [
+                "Get-EarlyBoundInfo",
+                "Invoke-Test"
+            ]
+        };
+
+        var runtime = CreateRuntime(configuration, output, out _);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Delete-Command", CancellationToken.None);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Usage: Delete-Command -Name <Verb-Noun>", output.ToString());
-    }
-
-    [Fact]
-    public async Task DeleteCommand_ProtectedCommand_ReturnsError()
-    {
-        var output = new StringWriter();
-        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
-        runtime.RegisterModule(new BuiltInModule());
-
-        var exitCode = await runtime.ExecuteAsync("Delete-Command -Name Get-Command", CancellationToken.None);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("is protected and cannot be deleted", output.ToString());
-    }
-
-    [Fact]
-    public async Task QueryCommand_IncludesCategoryInResult()
-    {
-        var output = new StringWriter();
-        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
-        runtime.RegisterModule(new BuiltInModule());
-
-        var exitCode = await runtime.ExecuteAsync("Query-Command -Name EarlyBound", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("List-Command -Name Early -IncludeDisabled true", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("[EarlyBound]", output.ToString());
+        var text = output.ToString();
+        Assert.Contains($"{ApplyStrikeThrough("Get-EarlyBoundInfo")} - Shows early-bound context types for active environment.", text);
+        Assert.DoesNotContain("Invoke-Test", text);
     }
 
     [Fact]
-    public async Task DeleteCommand_DisablesCommandAndPersists()
+    public async Task ListCommand_WithMissingCategoryValue_PrintsUsageAndReturnsOne()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("List-Command -Category", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: List-Command", output.ToString());
+    }
+
+    [Fact]
+    public async Task ListCommand_WithInvalidIncludeDisabledValue_PrintsValidationErrorAndReturnsOne()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("List-Command -IncludeDisabled maybe", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Argument '-IncludeDisabled' must be Boolean", output.ToString());
+    }
+
+    [Fact]
+    public async Task DisableCommand_RequiresNameArgument()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Disable-Command", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: Disable-Command -Name <Verb-Noun>", output.ToString());
+    }
+
+    [Fact]
+    public async Task DisableCommand_ProtectedCommand_ReturnsError()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Disable-Command -Name List-Command", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("is protected and cannot be disabled", output.ToString());
+    }
+
+    [Fact]
+    public async Task DisableCommand_DisablesCommandAndPersists()
     {
         var output = new StringWriter();
         var configuration = new ToolsConfiguration();
         var runtime = CreateRuntime(configuration, output, out var store);
         runtime.RegisterModule(new BuiltInModule());
 
-        var exitCode = await runtime.ExecuteAsync("Delete-Command -Name Get-EarlyBoundInfo", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync("Disable-Command -Name Get-EarlyBoundInfo", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
         Assert.Contains("Get-EarlyBoundInfo", configuration.DisabledCommands);
         Assert.Equal(1, store.SaveCount);
         Assert.DoesNotContain(runtime.RegisteredCommands, command => command.Name.Equals("Get-EarlyBoundInfo", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task EnableCommand_RequiresNameArgument()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Enable-Command", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: Enable-Command -Name <Verb-Noun>", output.ToString());
+    }
+
+    [Fact]
+    public async Task EnableCommand_WhenCommandIsNotDisabled_ReturnsError()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(new ToolsConfiguration(), output, out _);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Enable-Command -Name Get-EarlyBoundInfo", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("is not disabled", output.ToString());
+    }
+
+    [Fact]
+    public async Task EnableCommand_EnablesCommandAndPersists()
+    {
+        var output = new StringWriter();
+        var configuration = new ToolsConfiguration
+        {
+            DisabledCommands =
+            [
+                "Get-EarlyBoundInfo"
+            ]
+        };
+        var runtime = CreateRuntime(configuration, output, out var store);
+        runtime.RegisterModule(new BuiltInModule());
+
+        var exitCode = await runtime.ExecuteAsync("Enable-Command -Name Get-EarlyBoundInfo", CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain(configuration.DisabledCommands, commandName => commandName.Equals("Get-EarlyBoundInfo", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(1, store.SaveCount);
+        Assert.Contains(runtime.RegisteredCommands, command => command.Name.Equals("Get-EarlyBoundInfo", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -192,5 +267,15 @@ public class CommandManagementTests
         {
             throw new InvalidOperationException("Connection should not be used in command-management tests.");
         }
+    }
+
+    private static string ApplyStrikeThrough(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return value;
+        }
+
+        return $"\u001b[9m{value}\u001b[0m";
     }
 }

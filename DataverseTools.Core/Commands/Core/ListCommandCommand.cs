@@ -5,48 +5,88 @@ namespace DataverseTools.Core.Commands.Core;
 public sealed class ListCommandCommand : IToolCommand
 {
     public string Name => "List-Command";
-    public string Description => "Lists active and disabled commands.";
-    public string Usage => "Usage: List-Command";
+    public string Description => "Lists commands with optional category/name filters.";
+    public string Usage => "Usage: List-Command [-IncludeDisabled <true|false>] [-Category <name>] [-Name <text>]";
+    public bool RequiresActiveEnvironment => false;
 
+    [CommandArgument("IncludeDisabled", ValueType = typeof(bool))]
+    [CommandArgument("Category")]
+    [CommandArgument("Name")]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
-        await context.Output.WriteLineAsync("Active commands:");
-        var groupedCommands = context.Commands
-            .OrderBy(command => CommandCategoryResolver.IsPluginCategory(command.GetCategory()) ? 1 : 0)
-            .ThenBy(command => command.GetCategory(), StringComparer.OrdinalIgnoreCase)
-            .ThenBy(command => command.Name, StringComparer.OrdinalIgnoreCase)
-            .GroupBy(command => command.GetCategory(), StringComparer.OrdinalIgnoreCase);
+        var hasCategoryArgument = arguments.ContainsKey("Category");
+        arguments.TryGetValue<string>(out var categoryFilter, "Category");
+        if (hasCategoryArgument && (string.IsNullOrWhiteSpace(categoryFilter) || string.Equals(categoryFilter, "true", StringComparison.OrdinalIgnoreCase)))
+        {
+            await context.Output.WriteLineAsync(Usage);
+            return 1;
+        }
 
-        var nameColumnWidth = Math.Max(
-            "Command".Length,
-            context.Commands
-                .Select(command => command.Name.Length)
-                .DefaultIfEmpty(0)
-                .Max());
+        var hasNameArgument = arguments.ContainsKey("Name");
+        arguments.TryGetValue<string>(out var nameFilter, "Name");
+        if (hasNameArgument && (string.IsNullOrWhiteSpace(nameFilter) || string.Equals(nameFilter, "true", StringComparison.OrdinalIgnoreCase)))
+        {
+            await context.Output.WriteLineAsync(Usage);
+            return 1;
+        }
 
+        var includeDisabled = false;
+        arguments.TryGetValue<bool>(out includeDisabled, "IncludeDisabled");
+
+        var activeCommandNames = new HashSet<string>(
+            context.Commands.Select(command => command.Name),
+            StringComparer.OrdinalIgnoreCase);
+
+        var commandRows = context.AllCommands
+            .Where(command => includeDisabled || activeCommandNames.Contains(command.Name))
+            .Where(command => string.IsNullOrWhiteSpace(categoryFilter)
+                || command.GetCategory().Equals(categoryFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(command => string.IsNullOrWhiteSpace(nameFilter)
+                || command.Name.Contains(nameFilter, StringComparison.OrdinalIgnoreCase))
+            .Select(command => new
+            {
+                Command = command,
+                IsDisabled = !activeCommandNames.Contains(command.Name)
+            })
+            .OrderBy(row => CommandCategoryResolver.IsPluginCategory(row.Command.GetCategory()) ? 1 : 0)
+            .ThenBy(row => row.Command.GetCategory(), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.Command.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        await context.Output.WriteLineAsync("Commands:");
+        var groupedCommands = commandRows
+            .GroupBy(row => row.Command.GetCategory(), StringComparer.OrdinalIgnoreCase);
+
+        var hasCommands = false;
         foreach (var group in groupedCommands)
         {
+            hasCommands = true;
             await context.Output.WriteLineAsync($"[{group.Key}] ({group.Count()})");
-            foreach (var command in group)
+            foreach (var row in group)
             {
-                await context.Output.WriteLineAsync($"- {command.Name.PadRight(nameColumnWidth)}  Active");
+                var displayName = row.IsDisabled ? ApplyStrikeThrough(row.Command.Name) : row.Command.Name;
+                await context.Output.WriteLineAsync($"- {displayName} - {row.Command.Description}");
             }
 
             await context.Output.WriteLineAsync();
         }
 
-        if (context.Configuration.DisabledCommands.Count == 0)
+        if (!hasCommands)
         {
-            await context.Output.WriteLineAsync("Disabled commands: <none>");
-            return 0;
-        }
-
-        await context.Output.WriteLineAsync("Disabled commands:");
-        foreach (var commandName in context.Configuration.DisabledCommands.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
-        {
-            await context.Output.WriteLineAsync($"- {commandName.PadRight(nameColumnWidth)}  Disabled");
+            await context.Output.WriteLineAsync("<none>");
+            await context.Output.WriteLineAsync();
         }
 
         return 0;
+    }
+
+    private static string ApplyStrikeThrough(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return value;
+        }
+        
+        return $"\u001b[9m{value}\u001b[0m";
     }
 }
