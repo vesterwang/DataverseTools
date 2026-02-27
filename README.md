@@ -202,6 +202,7 @@ When the command catalog grows, use these management commands:
 - `Open-FastSearch` - opens an interactive fast-search UI where admins can enter SQL-style queries and browse paginated results.
 - `Open-MetadataExplorer` - opens an interactive metadata explorer UI for searching tables and columns with detailed column attributes.
 - `Open-SessionLog` - opens the latest CLI session log file from `./logs` using your system default app.
+- `Open-SecurityRoleMatrix` - opens an interactive matrix of role privileges by table/task for audit reviews.
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
@@ -273,6 +274,27 @@ Inside the UI, you can:
 - inspect the selected table's column attributes (type, choices, required level, searchable/custom/read/create/update flags, max length, description)
 - expand `Choices` cells when needed for large option sets (collapsed by default to keep the grid readable)
 - open the selected table directly in Power Apps from the table detail link
+
+## Security Role Matrix
+
+Use `Open-SecurityRoleMatrix` to open a browser UI that organizes security role privileges as `Security Role -> Table/Area -> Privilege`, with role comparison support.
+
+Usage:
+
+```text
+Open-SecurityRoleMatrix
+```
+
+Inside the UI, you can:
+
+- select a solution first (lazy loading), then browse only security roles included in that solution
+- use search scope indicator (`Search: Solution (roles)` or `Search: Tables`) and filter accordingly
+- in `Search: Tables` mode, only roles that define matched tables are shown, and detail panels only show matched tables
+- check 2 to 4 roles and click `Compare` to run side-by-side multi-role diff
+- review compare results organized by table with role-name column headers and explicit diff status
+- privilege depth labels follow Power Apps terms (`None`, `User`, `Business Unit`, `Parent: Child Business Units`, `Organization`)
+- open selected/compare security roles in Power Apps from direct role editor links
+- reload matrix data after role updates
 
 ## Batch Jobs
 

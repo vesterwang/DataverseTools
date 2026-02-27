@@ -1,9 +1,6 @@
 (function () {
   window.DataverseToolsTemplate = window.DataverseToolsTemplate || {};
-
-  if (window.DataverseToolsTemplate.requestShutdown) {
-    return;
-  }
+  const version = __DVT_VERSION_JSON__;
 
   let shutdownRequested = false;
 
@@ -30,5 +27,28 @@
     }
   }
 
-  window.DataverseToolsTemplate.requestShutdown = requestShutdown;
+  function ensureFooter() {
+    if (!document || !document.body) {
+      return;
+    }
+
+    const existingFooter = document.querySelector('.dvt-footer');
+    if (existingFooter) {
+      existingFooter.textContent = `DataverseTools (DVT) - ${version}`;
+      return;
+    }
+
+    const footer = document.createElement('div');
+    footer.className = 'dvt-footer';
+    footer.textContent = `DataverseTools (DVT) - ${version}`;
+    document.body.appendChild(footer);
+  }
+
+  if (!window.DataverseToolsTemplate.requestShutdown) {
+    window.DataverseToolsTemplate.requestShutdown = requestShutdown;
+  }
+
+  window.DataverseToolsTemplate.version = version;
+  window.DataverseToolsTemplate.ensureFooter = ensureFooter;
+  ensureFooter();
 })();

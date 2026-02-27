@@ -90,16 +90,26 @@ public static class Program
 		}
 
 		Console.WriteLine();
+		var cliVersion = CliInfo.GetVersion();
+		const int welcomeInnerWidth = 58;
+		var welcomeText = $"Welcome to DataverseTools CLI - {cliVersion}";
+		if (welcomeText.Length > welcomeInnerWidth)
+		{
+			welcomeText = welcomeText[..welcomeInnerWidth];
+		}
+		var leftPadding = (welcomeInnerWidth - welcomeText.Length) / 2;
+		var centeredWelcomeText = welcomeText.PadLeft(welcomeText.Length + leftPadding).PadRight(welcomeInnerWidth);
+
 		Console.WriteLine("╔════════════════════════════════════════════════════════════╗");
-		Console.WriteLine("║         Welcome to DataverseTools CLI                      ║");
+		Console.WriteLine($"║ {centeredWelcomeText} ║");
 		Console.WriteLine("╚════════════════════════════════════════════════════════════╝");
 		Console.WriteLine();
-		Console.WriteLine("Quick Tips:");
-		Console.WriteLine("  • Type 'Get-Command' to list all available commands");
-		Console.WriteLine("  • Press 'Tab' to autocomplete commands and arguments");
-		Console.WriteLine("  • Press Ctrl+R to search command history");
-		Console.WriteLine("  • Press Ctrl+C to cancel input or interrupt a running command");
-		Console.WriteLine("  • Type 'Exit' to quit");
+		Console.WriteLine("Quick Tips");
+		Console.WriteLine("  Get-Command  List all available commands");
+		Console.WriteLine("  Tab          Autocomplete commands and arguments");
+		Console.WriteLine("  Ctrl+R       Search command history");
+		Console.WriteLine("  Ctrl+C       Cancel input or interrupt a running command");
+		Console.WriteLine("  Exit         Quit the CLI");
 		Console.WriteLine();
 		Console.WriteLine($"Logging command output to: {logFilePath}");
 

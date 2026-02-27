@@ -32,6 +32,7 @@ public class BuiltInModuleTests
         Assert.Contains("Open-FastSearch", text);
         Assert.Contains("Open-MetadataExplorer", text);
         Assert.Contains("Open-SessionLog", text);
+        Assert.Contains("Open-SecurityRoleMatrix", text);
     }
 
     [Fact]

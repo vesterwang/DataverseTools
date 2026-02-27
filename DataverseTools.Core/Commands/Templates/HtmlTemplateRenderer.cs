@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Text.Json;
 
 namespace DataverseTools.Core.Commands.Templates;
 
@@ -22,7 +23,9 @@ internal static class HtmlTemplateRenderer
 
     public static string GetSharedScripts()
     {
-        return GetResourceText(SharedScriptsFileName);
+        var script = GetResourceText(SharedScriptsFileName);
+        var versionLiteral = JsonSerializer.Serialize(GetInformationalVersion());
+        return script.Replace("__DVT_VERSION_JSON__", versionLiteral, StringComparison.Ordinal);
     }
 
     public static void WriteSharedAssets(string outputDirectory)
@@ -48,5 +51,17 @@ internal static class HtmlTemplateRenderer
 
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
+    }
+
+    private static string GetInformationalVersion()
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            return informational;
+        }
+
+        return assembly.GetName().Version?.ToString() ?? "0.0.0";
     }
 }
