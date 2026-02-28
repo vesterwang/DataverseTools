@@ -11,8 +11,11 @@ public class MetadataExplorerTemplateTests
 
         Assert.Contains("id=\"solutionSelect\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"searchInput\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"queryCollapseButton\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"querySection\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"tableList\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"detailContent\"", html, StringComparison.Ordinal);
+        Assert.Contains("initializeQueryCollapse", html, StringComparison.Ordinal);
         Assert.Contains("TemplateJsHelpers.js", html, StringComparison.Ordinal);
     }
 

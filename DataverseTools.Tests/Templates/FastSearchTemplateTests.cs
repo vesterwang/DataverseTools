@@ -11,7 +11,10 @@ public class FastSearchTemplateTests
 
         Assert.Contains("id=\"searchBtn\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"queryEditor\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"queryCollapseButton\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"querySection\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"resultsTable\"", html, StringComparison.Ordinal);
+        Assert.Contains("initializeQueryCollapse", html, StringComparison.Ordinal);
         Assert.Contains("TemplateJsHelpers.js", html, StringComparison.Ordinal);
     }
 
