@@ -37,6 +37,8 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
         Task<AuditPageData> SearchAsync(ServiceClient connection, AuditSearchRequestData request, CancellationToken cancellationToken);
         Task<AuditHistoryData> GetHistoryAsync(ServiceClient connection, AuditHistoryRequestData request, CancellationToken cancellationToken);
         Task<AuditDetailData> GetDetailAsync(ServiceClient connection, Guid auditId, CancellationToken cancellationToken);
+        Task<AuditRowData?> GetAuditRowAsync(ServiceClient connection, Guid auditId, CancellationToken cancellationToken);
+        Task<RestoreResultData> RestoreDeletedRecordAsync(ServiceClient connection, AuditRestoreRequestData request, CancellationToken cancellationToken);
     }
 
     public interface IUrlLauncher
@@ -284,6 +286,83 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
                 return false;
             }
 
+            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                && path.Equals("/api/audit-row", StringComparison.OrdinalIgnoreCase))
+            {
+                var auditIdText = context.Request.QueryString["auditId"];
+                if (!Guid.TryParse(auditIdText, out var auditId) || auditId == Guid.Empty)
+                {
+                    await TryWriteJsonAsync(context.Response, AuditRowResponse.Failed("Query parameter 'auditId' must be a valid GUID."), HttpStatusCode.BadRequest);
+                    return false;
+                }
+
+                try
+                {
+                    var row = await provider.GetAuditRowAsync(connection, auditId, cancellationToken);
+                    if (row is null)
+                    {
+                        await TryWriteJsonAsync(context.Response, AuditRowResponse.Failed("Audit row not found."), HttpStatusCode.OK);
+                    }
+                    else
+                    {
+                        await TryWriteJsonAsync(context.Response, AuditRowResponse.Succeeded(row), HttpStatusCode.OK);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (!IsResponseWriteException(ex))
+                    {
+                        await TryWriteJsonAsync(context.Response, AuditRowResponse.Failed(ex.Message), HttpStatusCode.OK);
+                    }
+                }
+
+                return false;
+            }
+
+            if (context.Request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase)
+                && path.Equals("/api/restore", StringComparison.OrdinalIgnoreCase))
+            {
+                var request = await DeserializeBodyAsync<RestoreRequest>(context.Request);
+                if (request is null
+                    || string.IsNullOrWhiteSpace(request.EntityLogicalName)
+                    || !Guid.TryParse(request.RecordId, out var recordId)
+                    || recordId == Guid.Empty)
+                {
+                    await TryWriteJsonAsync(context.Response, RestoreResponse.Failed("Request must include valid entityLogicalName and recordId GUID."), HttpStatusCode.BadRequest);
+                    return false;
+                }
+
+                Guid? auditId = null;
+                if (!string.IsNullOrWhiteSpace(request.AuditId) && Guid.TryParse(request.AuditId, out var parsedAuditId) && parsedAuditId != Guid.Empty)
+                {
+                    auditId = parsedAuditId;
+                }
+
+                var normalizedRequest = new AuditRestoreRequestData(
+                    request.EntityLogicalName.Trim(),
+                    recordId,
+                    auditId,
+                    request.AllowCreateFallback);
+                try
+                {
+                    var result = await provider.RestoreDeletedRecordAsync(connection, normalizedRequest, cancellationToken);
+                    await TryWriteJsonAsync(context.Response, RestoreResponse.Succeeded(result), HttpStatusCode.OK);
+                }
+                catch (RestoreRequiresConfirmationException ex)
+                {
+                    await TryWriteJsonAsync(context.Response, RestoreResponse.ConfirmationRequired(ex.Message), HttpStatusCode.OK);
+                }
+                catch (Exception ex)
+                {
+                    if (!IsResponseWriteException(ex))
+                    {
+                        await TryWriteJsonAsync(context.Response, RestoreResponse.Failed(ex.Message), HttpStatusCode.OK);
+                    }
+                }
+
+                return false;
+            }
+
             if (context.Request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase)
                 && path.Equals("/api/shutdown", StringComparison.OrdinalIgnoreCase))
             {
@@ -490,6 +569,51 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
             }
         }
 
+        private sealed record AuditRowResponse(
+            bool Success,
+            string? Error,
+            AuditRowData? Data)
+        {
+            public static AuditRowResponse Succeeded(AuditRowData data)
+            {
+                return new AuditRowResponse(true, null, data);
+            }
+
+            public static AuditRowResponse Failed(string error)
+            {
+                return new AuditRowResponse(false, error, null);
+            }
+        }
+
+        private sealed record RestoreRequest(
+            string? EntityLogicalName,
+            string? RecordId,
+            string? AuditId,
+            bool AllowCreateFallback);
+
+        private sealed record RestoreResponse(
+            bool Success,
+            string? Error,
+            RestoreResultData? Data,
+            bool RequiresConfirmation,
+            string? ConfirmationMessage)
+        {
+            public static RestoreResponse Succeeded(RestoreResultData data)
+            {
+                return new RestoreResponse(true, null, data, false, null);
+            }
+
+            public static RestoreResponse Failed(string error)
+            {
+                return new RestoreResponse(false, error, null, false, null);
+            }
+
+            public static RestoreResponse ConfirmationRequired(string message)
+            {
+                return new RestoreResponse(false, null, null, true, message);
+            }
+        }
+
         private sealed class MetadataCache
         {
             private readonly SemaphoreSlim gate = new(1, 1);
@@ -658,6 +782,27 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
                 "Audit detail type is not attribute-based. Raw value transitions are unavailable for this event type."));
         }
 
+        public Task<AuditRowData?> GetAuditRowAsync(ServiceClient connection, Guid auditId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (auditId == Guid.Empty)
+            {
+                return Task.FromResult<AuditRowData?>(null);
+            }
+
+            var query = new QueryExpression("audit")
+            {
+                ColumnSet = new ColumnSet("auditid", "createdon", "operation", "action", "userid", "objectid", "objecttypecode", "transactionid", "attributemask", "changedata"),
+                NoLock = true,
+                TopCount = 1
+            };
+            query.Criteria.AddCondition("auditid", ConditionOperator.Equal, auditId);
+
+            var result = connection.RetrieveMultiple(query);
+            var entity = result.Entities.FirstOrDefault();
+            return Task.FromResult(entity is null ? null : MapAuditRow(entity));
+        }
+
         private static void ValidateSearchQuery(FastSearchQuery query)
         {
             if (query.IsAggregateQuery || query.GroupBy.Count > 0)
@@ -667,7 +812,7 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
 
             if (query.SelectAllColumns)
             {
-                throw new InvalidOperationException("SELECT * is not supported. Select up to 4 fields explicitly.");
+                throw new InvalidOperationException("SELECT * is not supported. Select up to 10 fields explicitly.");
             }
 
             if (query.SelectedColumns.Count == 0)
@@ -675,10 +820,178 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
                 throw new InvalidOperationException("Select at least 1 field.");
             }
 
-            if (query.SelectedColumns.Count > 4)
+            if (query.SelectedColumns.Count > 10)
             {
-                throw new InvalidOperationException("Select up to 4 fields.");
+                throw new InvalidOperationException("Select up to 10 fields.");
             }
+        }
+
+        public Task<RestoreResultData> RestoreDeletedRecordAsync(ServiceClient connection, AuditRestoreRequestData request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(request.EntityLogicalName) || request.RecordId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Restore requires a valid entity logical name and record id.");
+            }
+
+            try
+            {
+                var target = new Entity(request.EntityLogicalName)
+                {
+                    Id = request.RecordId
+                };
+                target["statecode"] = new OptionSetValue(0);
+
+                var defaultActiveStatusCode = TryGetDefaultStatusCodeForState(connection, request.EntityLogicalName, 0);
+                if (defaultActiveStatusCode.HasValue)
+                {
+                    target["statuscode"] = new OptionSetValue(defaultActiveStatusCode.Value);
+                }
+
+                var restoreRequest = new OrganizationRequest("Restore")
+                {
+                    ["Target"] = target
+                };
+
+                connection.Execute(restoreRequest);
+                return Task.FromResult(new RestoreResultData(request.EntityLogicalName, request.RecordId.ToString("D"), "restored"));
+            }
+            catch (Exception ex) when (IsRecycleBinNotEnabledException(ex))
+            {
+                if (!request.AllowCreateFallback)
+                {
+                    throw new RestoreRequiresConfirmationException(
+                        $"Recycle Bin is not enabled for entity {request.EntityLogicalName}. A new record will be created from audit details. Continue?");
+                }
+
+                if (!request.AuditId.HasValue || request.AuditId.Value == Guid.Empty)
+                {
+                    throw new InvalidOperationException("AuditId is required to create a new record when Recycle Bin restore is unavailable.");
+                }
+
+                var createdId = CreateRecordFromAudit(connection, request.EntityLogicalName, request.AuditId.Value, cancellationToken);
+                return Task.FromResult(new RestoreResultData(request.EntityLogicalName, createdId.ToString("D"), "created"));
+            }
+        }
+
+        private static Guid CreateRecordFromAudit(ServiceClient connection, string entityLogicalName, Guid auditId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var response = (RetrieveAuditDetailsResponse)connection.Execute(new RetrieveAuditDetailsRequest { AuditId = auditId });
+            if (response.AuditDetail is not AttributeAuditDetail attributeDetail || attributeDetail.OldValue is null)
+            {
+                throw new InvalidOperationException("Unable to create a new record: audit details do not include old attribute values.");
+            }
+
+            var oldEntity = attributeDetail.OldValue;
+            var createableAttributes = GetCreatableAttributes(connection, entityLogicalName, out var primaryIdAttribute);
+            var createEntity = new Entity(entityLogicalName);
+
+            foreach (var kvp in oldEntity.Attributes)
+            {
+                if (string.IsNullOrWhiteSpace(kvp.Key))
+                {
+                    continue;
+                }
+
+                if (!createableAttributes.Contains(kvp.Key))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(primaryIdAttribute)
+                    && kvp.Key.Equals(primaryIdAttribute, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                createEntity[kvp.Key] = kvp.Value;
+            }
+
+            if (createEntity.Attributes.Count == 0)
+            {
+                throw new InvalidOperationException("Unable to create a new record: no creatable attributes were available from audit details.");
+            }
+
+            return connection.Create(createEntity);
+        }
+
+        private static HashSet<string> GetCreatableAttributes(ServiceClient connection, string entityLogicalName, out string? primaryIdAttribute)
+        {
+            var request = new RetrieveEntityRequest
+            {
+                LogicalName = entityLogicalName,
+                EntityFilters = EntityFilters.Entity | EntityFilters.Attributes,
+                RetrieveAsIfPublished = true
+            };
+
+            var response = (RetrieveEntityResponse)connection.Execute(request);
+            var metadata = response.EntityMetadata;
+            primaryIdAttribute = metadata?.PrimaryIdAttribute;
+
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var attribute in metadata?.Attributes ?? [])
+            {
+                if (attribute is null || string.IsNullOrWhiteSpace(attribute.LogicalName))
+                {
+                    continue;
+                }
+
+                if (attribute.IsValidForCreate.GetValueOrDefault())
+                {
+                    set.Add(attribute.LogicalName);
+                }
+            }
+
+            return set;
+        }
+
+        private static bool IsRecycleBinNotEnabledException(Exception exception)
+        {
+            if (exception.Message.Contains("RecycleBin is not enabled", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return exception.InnerException is not null && IsRecycleBinNotEnabledException(exception.InnerException);
+        }
+
+        private static int? TryGetDefaultStatusCodeForState(ServiceClient connection, string entityLogicalName, int stateCode)
+        {
+            var request = new RetrieveAttributeRequest
+            {
+                EntityLogicalName = entityLogicalName,
+                LogicalName = "statuscode",
+                RetrieveAsIfPublished = true
+            };
+
+            var response = (RetrieveAttributeResponse)connection.Execute(request);
+            if (response.AttributeMetadata is not StatusAttributeMetadata statusMetadata || statusMetadata.OptionSet?.Options is null)
+            {
+                return null;
+            }
+
+            var options = statusMetadata.OptionSet.Options
+                .OfType<StatusOptionMetadata>()
+                .Where(option => option.Value.HasValue && option.State == stateCode)
+                .ToArray();
+
+            if (options.Length == 0)
+            {
+                return null;
+            }
+
+            if (statusMetadata.DefaultFormValue.HasValue)
+            {
+                var defaultValue = statusMetadata.DefaultFormValue.Value;
+                if (options.Any(option => option.Value == defaultValue))
+                {
+                    return defaultValue;
+                }
+            }
+
+            return options[0].Value;
         }
 
         private static FastSearchQuery SanitizeSelectedColumnsForAudit(FastSearchQuery query)
@@ -948,6 +1261,12 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
         Guid RecordId,
         string? EntityLogicalName);
 
+    public sealed record AuditRestoreRequestData(
+        string EntityLogicalName,
+        Guid RecordId,
+        Guid? AuditId,
+        bool AllowCreateFallback);
+
     public sealed record AuditHistoryData(
         IReadOnlyList<AuditRowData> Rows,
         bool MoreRecords);
@@ -976,4 +1295,11 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
         string? UserName,
         Guid? TransactionId,
         string Summary);
+
+    public sealed record RestoreResultData(
+        string EntityLogicalName,
+        string RecordId,
+        string Outcome);
+
+    private sealed class RestoreRequiresConfirmationException(string message) : InvalidOperationException(message);
 }

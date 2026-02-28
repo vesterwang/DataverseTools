@@ -254,7 +254,7 @@ Then use the UI controls: `Search`, `Prev`, `Next`, `Jump to page`, sortable col
 `Save Query` and `Export CSV` are enabled only after a search returns results.
 Use the top-right `-` or `+` button near the query editor to collapse/expand the query section and maximize data review space.
 Enable `Show translated query` to display the exact Dataverse query (FetchXML) translated from your SQL-style input for easier troubleshooting.
-The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`).
+The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`), alias-aware field suggestions (for example `a.accountid`), and `Tab` completion that replaces the typed token (for example replacing `a.` with `a.accountid`).
 
 ## Metadata Explorer
 
@@ -325,14 +325,16 @@ Open-AuditHistoryViewer
 Inside the UI, you can:
 
 - use a multi-line query editor with `FROM`-first syntax and metadata-backed intellisense (for example `FROM contact ...`)
+- when typing a source qualifier (for example `a.`), field suggestions are alias-aware (for example `a.accountid`) and `Tab` completion replaces the typed token
 - use query toolbar actions similar to Fast Search (`New Query`, `Save Query`, `Open Query`, `Select an example`, `Insert Example`, `Search`)
 - use the top-right `-` or `+` button near the query editor to collapse/expand the query section for more review space
-- select up to 4 fields in the query editor (`SELECT *` is not supported)
+- select up to 10 fields in the query editor (`SELECT *` is not supported)
 - click `Search` to lazy-load paged results in the left panel (results are not auto-loaded on initial open)
 - review selected query fields in a sortable search-results table (click column headers to sort)
 - select a result row and load all audits for that record in the right panel (ordered by date descending)
 - when querying `FROM audit`, select a row to load `RetrieveAuditDetails` output in the right detail panel for that audit record
 - filter right-panel history by event and switch between list and timeline views
+- for delete audits, use `Restore` in the right panel to restore the deleted record after confirmation
 - in timeline mode, review connected event nodes with event-specific icons and click a node to load detailed audit changes
 - inspect changed fields using expanded detail sections (old/new values)
 

@@ -33,7 +33,8 @@
                         <input id="openQueryFileInput" type="file" accept=".sql,.txt,text/plain" hidden />
                         <div id="queryEditor"></div>
                         <textarea id="query" placeholder="FROM contact&#10;SELECT fullname&#10;Order By createdon DESC"></textarea>
-                        <p class="search-hint">Fast-search syntax supports <code>FROM</code>-first statements. GROUP BY is not supported in this viewer.</p>
+                        <div id="metadataStatus" class="muted metadata-load-status">Metadata is still loading...</div>
+                        <p class="search-hint">Fast-search syntax supports <code>FROM</code>-first statements. Select up to 10 fields. GROUP BY is not supported in this viewer.</p>
                         <div id="queryFileStatus" class="muted"></div>
                     </div>
                 </div>
@@ -63,10 +64,12 @@
         </section>
 
         <section class="panel detail-panel">
-            <div class="header">
-                <strong id="detailTitle">Select a result row</strong>
-                <div id="detailSubtitle" class="muted">Audit history appears on the right.</div>
-                <div class="history-toolbar">
+            <div class="header audit-detail-header">
+                <div class="audit-detail-title-row">
+                    <strong id="detailTitle">Select a result row</strong>
+                    <span id="historySummary" class="muted history-count"></span>
+                </div>
+                <div class="history-toolbar audit-detail-controls">
                     <select id="eventFilterSelect" disabled>
                         <option value="">Event: All</option>
                     </select>
@@ -74,7 +77,7 @@
                         <button id="viewListButton" type="button" class="active" disabled>List</button>
                         <button id="viewTimelineButton" type="button" disabled>Timeline</button>
                     </div>
-                    <span id="historySummary" class="muted history-count"></span>
+                    <span id="detailSubtitle" class="muted">Pick a result row to view audits.</span>
                 </div>
             </div>
             <div id="detailContent" class="detail-content"></div>
@@ -135,6 +138,13 @@ ORDER BY createdon DESC`
 SELECT createdon, operation, action, objectid
 WHERE userid <> NULL
 ORDER BY createdon DESC`
+        },
+        {
+            name: "Deleted records",
+            query: `FROM audit
+SELECT createdon, operation, userid, objecttypecode
+WHERE operation = 3
+ORDER BY createdon DESC`
         }
     ];
 
@@ -194,10 +204,12 @@ ORDER BY createdon DESC`
     window.addEventListener("beforeunload", () => DataverseToolsTemplate.requestShutdown("/api/shutdown", true));
 
     async function initializeMetadata() {
+      setMetadataStatus("Metadata is still loading...");
       try {
         const response = await fetch('/api/metadata', { method: 'GET' });
         const data = await response.json();
         if (!data.success) {
+          setMetadataStatus("Metadata failed to load. Intellisense may be incomplete.");
           return;
         }
 
@@ -217,8 +229,19 @@ ORDER BY createdon DESC`
             }
           });
         });
+        setMetadataStatus("");
       } catch {
+        setMetadataStatus("Metadata failed to load. Intellisense may be incomplete.");
       }
+    }
+
+    function setMetadataStatus(value) {
+      const status = document.getElementById("metadataStatus");
+      if (!status) {
+        return;
+      }
+
+      status.textContent = value || "";
     }
 
     function initializeQueryEditor() {
@@ -251,13 +274,22 @@ ORDER BY createdon DESC`
               endLineNumber: position.lineNumber,
               endColumn: position.column
             });
+            const currentLineText = model.getLineContent(position.lineNumber).slice(0, Math.max(0, position.column - 1));
+            const completionPrefix = DataverseToolsTemplateHelpers.getCompletionTokenPrefix(currentLineText);
+            const completionRange = new monaco.Range(
+              position.lineNumber,
+              Math.max(1, position.column - completionPrefix.length),
+              position.lineNumber,
+              position.column
+            );
 
             const keywordSuggestions = [
               'FROM', 'SELECT', 'INNER JOIN', 'ON', 'AS', 'WHERE', 'ORDER BY', 'ASC', 'DESC', 'AND', 'OR', 'LIKE', 'NULL'
             ].map(keyword => ({
               label: keyword,
               kind: monaco.languages.CompletionItemKind.Keyword,
-              insertText: keyword
+              insertText: keyword,
+              range: completionRange
             }));
 
             const activeSources = DataverseToolsTemplateHelpers.getActiveSources(textUntilPosition);
@@ -268,7 +300,8 @@ ORDER BY createdon DESC`
               .map(table => ({
                 label: table,
                 kind: monaco.languages.CompletionItemKind.Class,
-                insertText: table
+                insertText: table,
+                range: completionRange
               }));
 
             const sourceSuggestions = activeSources
@@ -278,10 +311,11 @@ ORDER BY createdon DESC`
               .map(name => ({
                 label: name,
                 kind: monaco.languages.CompletionItemKind.Variable,
-                insertText: name
+                insertText: name,
+                range: completionRange
               }));
 
-            const fieldSuggestions = buildFieldSuggestions(activeSources, sourceQualifier);
+            const fieldSuggestions = buildFieldSuggestions(activeSources, sourceQualifier, completionRange);
             const context = DataverseToolsTemplateHelpers.detectCompletionContext(textUntilPosition);
 
             let suggestions = keywordSuggestions;
@@ -444,11 +478,12 @@ ORDER BY createdon DESC`
       });
     }
 
-    function buildFieldSuggestions(activeSources, sourceQualifier) {
+    function buildFieldSuggestions(activeSources, sourceQualifier, completionRange) {
       if (typeof monaco === 'undefined') {
         return [];
       }
 
+      const includeUnqualified = DataverseToolsTemplateHelpers.shouldIncludeUnqualifiedFieldSuggestions(sourceQualifier);
       const seen = new Set();
       const suggestions = [];
 
@@ -459,12 +494,13 @@ ORDER BY createdon DESC`
             .filter(field => !(source.table === "audit" && field.toLowerCase() === "changedata"));
           fields.sort((a, b) => a.localeCompare(b)).forEach(field => {
             const unqualifiedKey = field.toLowerCase();
-            if (!seen.has(unqualifiedKey)) {
+            if (includeUnqualified && !seen.has(unqualifiedKey)) {
               seen.add(unqualifiedKey);
               suggestions.push({
                 label: field,
                 kind: monaco.languages.CompletionItemKind.Field,
-                insertText: field
+                insertText: field,
+                range: completionRange
               });
             }
 
@@ -475,7 +511,8 @@ ORDER BY createdon DESC`
               suggestions.push({
                 label: qualifiedLabel,
                 kind: monaco.languages.CompletionItemKind.Field,
-                insertText: qualifiedLabel
+                insertText: qualifiedLabel,
+                range: completionRange
               });
             }
           });
@@ -706,13 +743,13 @@ ORDER BY createdon DESC`
         viewListButton.disabled = false;
         viewTimelineButton.disabled = false;
         updateViewToggleUi();
-        historySummary.textContent = `${state.historyRows.length} audit(s)` + (state.historyMoreRecords ? " (showing latest 500)" : "");
+        historySummary.textContent = `${state.historyRows.length} audits` + (state.historyMoreRecords ? " (latest 500 shown)" : "");
     }
 
     async function renderDetail() {
         if (!state.selectedRecordId) {
             detailTitle.textContent = "Select a result row";
-            detailSubtitle.textContent = "Audit history appears on the right.";
+            detailSubtitle.textContent = "Pick a result row to view audits.";
             detailContent.innerHTML = "";
             return;
         }
@@ -728,7 +765,7 @@ ORDER BY createdon DESC`
         } else {
             detailTitle.textContent = `${state.selectedEntityLogicalName || "Entity"} | ${state.selectedRecordId}`;
         }
-        detailSubtitle.textContent = "Audit history for selected record.";
+        detailSubtitle.textContent = "Record audit history";
 
         const eventFilter = eventFilterSelect.value || "";
         const rows = eventFilter
@@ -750,7 +787,7 @@ ORDER BY createdon DESC`
 
     async function renderAuditTargetDetail() {
         detailTitle.textContent = `Audit | ${state.selectedRecordId}`;
-        detailSubtitle.textContent = "Audit detail for selected audit row.";
+        detailSubtitle.textContent = "Audit row details";
 
         if (!isGuid(state.selectedRecordId)) {
             detailContent.innerHTML = "<div class='muted'>Selected row is not a valid audit id.</div>";
@@ -759,17 +796,23 @@ ORDER BY createdon DESC`
 
         const selectedRow = state.rows.find(row => row.recordId === state.selectedRecordId) || null;
         const detail = await ensureDetail(state.selectedRecordId);
+        const auditRow = await ensureAuditRow(state.selectedRecordId);
         const rows = selectedRow ? Object.entries(selectedRow.values || {}) : [];
         const summaryTable = rows.length === 0
             ? "<div class='muted'>No selected columns to display for this row.</div>"
             : `<table><thead><tr><th>Column</th><th>Value</th></tr></thead><tbody>${rows.map(entry => `<tr><td>${escapeHtml(entry[0])}</td><td>${escapeHtml(entry[1] ?? "")}</td></tr>`).join("")}</tbody></table>`;
 
         detailContent.innerHTML = `<div class='detail-card'>
-            <div><strong>Selected Audit Row</strong></div>
+            <div class='audit-item-title-row'><strong>Selected Audit Row</strong><div class='audit-item-title-actions'>${buildRestoreButtonHtml(auditRow)}</div></div>
             <div class='meta'>Audit Id: ${escapeHtml(state.selectedRecordId)}</div>
             ${summaryTable}
             ${renderDetailCard(detail)}
         </div>`;
+
+        const restoreButton = detailContent.querySelector(".restore-audit-button");
+        if (restoreButton && auditRow) {
+            restoreButton.addEventListener("click", () => restoreDeletedRecord(auditRow, restoreButton));
+        }
     }
 
     async function loadSelectedHistory() {
@@ -808,10 +851,13 @@ ORDER BY createdon DESC`
         for (const entry of entries) {
             const item = document.createElement("div");
             item.className = "audit-item";
-            item.innerHTML = `<div><strong>${escapeHtml(entry.row.operationLabel || "Unknown")}</strong></div>
+            item.innerHTML = `<div class='audit-item-title-row'><strong>${escapeHtml(entry.row.operationLabel || "Unknown")}</strong><div class='audit-item-title-actions'><span class='audit-item-summary'>${escapeHtml(getChangeSummaryText(entry.row, entry.detail))}</span>${buildRestoreButtonHtml(entry.row)}</div></div>
                               <div class='meta'>${escapeHtml(formatDateSecond(entry.row.createdOnUtc))} | ${escapeHtml(entry.row.userName || "Unknown user")}</div>
-                              <div>${escapeHtml(entry.row.summary || "")}</div>
                               ${renderDetailCard(entry.detail)}`;
+            const restoreButton = item.querySelector(".restore-audit-button");
+            if (restoreButton) {
+                restoreButton.addEventListener("click", () => restoreDeletedRecord(entry.row, restoreButton));
+            }
             container.appendChild(item);
         }
 
@@ -873,10 +919,13 @@ ORDER BY createdon DESC`
         const detail = await ensureDetail(selected.auditId);
         const detailCard = document.createElement("div");
         detailCard.className = "detail-card";
-        detailCard.innerHTML = `<div><strong>${escapeHtml(selected.operationLabel || "Unknown")}</strong></div>
+        detailCard.innerHTML = `<div class='audit-item-title-row'><strong>${escapeHtml(selected.operationLabel || "Unknown")}</strong><div class='audit-item-title-actions'><span class='audit-item-summary'>${escapeHtml(getChangeSummaryText(selected, detail))}</span>${buildRestoreButtonHtml(selected)}</div></div>
                                 <div class='meta'>${escapeHtml(formatDateSecond(selected.createdOnUtc))} | ${escapeHtml(selected.userName || "Unknown user")}</div>
-                                <div>${escapeHtml(selected.summary || "")}</div>
                                 ${renderDetailCard(detail)}`;
+        const restoreButton = detailCard.querySelector(".restore-audit-button");
+        if (restoreButton) {
+            restoreButton.addEventListener("click", () => restoreDeletedRecord(selected, restoreButton));
+        }
 
         canvas.appendChild(lines);
         canvas.appendChild(grid);
@@ -973,6 +1022,16 @@ ORDER BY createdon DESC`
         return detail;
     }
 
+    async function ensureAuditRow(auditId) {
+        const response = await fetch(`/api/audit-row?auditId=${encodeURIComponent(auditId)}`);
+        const payload = await response.json();
+        if (!payload || !payload.success || !payload.data) {
+            return null;
+        }
+
+        return payload.data;
+    }
+
     function renderDetailCard(detail) {
         if (!detail || !detail.changes || detail.changes.length === 0) {
             return `<div class='muted' style='margin-top:8px;'>${escapeHtml(detail ? detail.summary : "No details available.")}</div>`;
@@ -982,9 +1041,129 @@ ORDER BY createdon DESC`
             .map(change => `<tr><td>${escapeHtml(change.attributeLogicalName)}</td><td>${escapeHtml(change.oldValue)}</td><td>${escapeHtml(change.newValue)}</td></tr>`)
             .join("");
 
-        return `<details open style='margin-top:8px;'><summary>Changed Fields (${detail.changes.length})</summary>
+        return `<details open style='margin-top:8px;'><summary>Changed fields (${detail.changes.length})</summary>
                     <table><thead><tr><th>Field</th><th>Old</th><th>New</th></tr></thead><tbody>${rows}</tbody></table>
                 </details>`;
+    }
+
+    function getChangeSummaryText(row, detail) {
+        const changeCount = detail && Array.isArray(detail.changes) ? detail.changes.length : 0;
+        if (changeCount > 0) {
+            return `${changeCount} field${changeCount === 1 ? "" : "s"} changed`;
+        }
+
+        const fallback = (row && row.summary) || (detail && detail.summary) || "";
+        return fallback || "No field changes";
+    }
+
+    function isDeleteAction(row) {
+        if (!row) {
+            return false;
+        }
+
+        if (row.actionCode === 3) {
+            return true;
+        }
+
+        const label = (row.actionLabel || "").toLowerCase();
+        return label.includes("delete");
+    }
+
+    function canRestoreAuditRow(row) {
+        return state.isAuditTarget
+            && isDeleteAction(row)
+            && !!row
+            && !!row.entityLogicalName
+            && isGuid(row.recordId);
+    }
+
+    function buildRestoreButtonHtml(row) {
+        if (!canRestoreAuditRow(row)) {
+            return "";
+        }
+
+        return "<button type='button' class='restore-audit-button'>Restore</button>";
+    }
+
+    async function restoreDeletedRecord(row, button) {
+        if (!canRestoreAuditRow(row)) {
+            alert("This audit row cannot be restored.");
+            return;
+        }
+
+        const prompt = `Restore deleted record ${row.recordId} (${row.entityLogicalName})?`;
+        if (!window.confirm(prompt)) {
+            return;
+        }
+
+        const targetButton = button || null;
+        if (targetButton) {
+            targetButton.disabled = true;
+        }
+
+        try {
+            const response = await fetch("/api/restore", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    entityLogicalName: row.entityLogicalName,
+                    recordId: row.recordId,
+                    auditId: row.auditId || null,
+                    allowCreateFallback: false
+                })
+            });
+
+            const payload = await response.json();
+            if (!payload.success && payload.requiresConfirmation) {
+                const confirmCreate = window.confirm(payload.confirmationMessage || "Recycle Bin restore is unavailable. Create a new record from audit details?");
+                if (!confirmCreate) {
+                    return;
+                }
+
+                const fallbackResponse = await fetch("/api/restore", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        entityLogicalName: row.entityLogicalName,
+                        recordId: row.recordId,
+                        auditId: row.auditId || null,
+                        allowCreateFallback: true
+                    })
+                });
+
+                const fallbackPayload = await fallbackResponse.json();
+                if (!fallbackPayload.success) {
+                    throw new Error(fallbackPayload.error || "Fallback create failed.");
+                }
+
+                const createdEntity = fallbackPayload.data?.entityLogicalName || row.entityLogicalName;
+                const createdRecordId = fallbackPayload.data?.recordId || row.recordId;
+                const createdUrl = getRecordUrl(createdEntity, createdRecordId);
+                alert(`New record created: ${createdRecordId}`);
+                if (createdUrl) {
+                    window.open(createdUrl, "_blank", "noopener");
+                }
+                return;
+            }
+
+            if (!payload.success) {
+                throw new Error(payload.error || "Restore failed.");
+            }
+
+            alert(`Record restored: ${row.recordId}`);
+            const restoredEntity = payload.data?.entityLogicalName || row.entityLogicalName;
+            const restoredRecordId = payload.data?.recordId || row.recordId;
+            const restoredUrl = getRecordUrl(restoredEntity, restoredRecordId);
+            if (restoredUrl) {
+                window.open(restoredUrl, "_blank", "noopener");
+            }
+        } catch (error) {
+            alert(`Unable to restore record: ${error?.message || "unknown error"}`);
+        } finally {
+            if (targetButton) {
+                targetButton.disabled = false;
+            }
+        }
     }
 
     function getEventIcon(operationLabel) {

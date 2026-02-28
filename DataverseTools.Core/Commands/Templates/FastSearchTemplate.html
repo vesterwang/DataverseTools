@@ -21,11 +21,13 @@
           <option value="">Select an example...</option>
         </select>
         <button id="insertExampleBtn" type="button">Insert Example</button>
+        <button id="searchBtn" type="button">Search</button>
         <button id="closeBtn" class="dvt-close-button" type="button">Close</button>
       </div>
       <input id="openQueryFileInput" type="file" accept=".sql,.txt,text/plain" hidden />
       <div id="queryEditor"></div>
       <textarea id="query" placeholder="FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC"></textarea>
+      <div id="metadataStatus" class="muted metadata-load-status">Metadata is still loading...</div>
       <div class="row">
         <label for="pageSize">Page size</label>
         <input id="pageSize" type="number" min="1" max="500" value="__DEFAULT_PAGE_SIZE__" />
@@ -33,9 +35,6 @@
           <input id="showTranslatedQuery" type="checkbox" />
           Show translated query
         </label>
-      </div>
-      <div class="row">
-        <button id="searchBtn" class="dvt-search-button">Search</button>
       </div>
     </div>
   </div>
@@ -300,10 +299,12 @@ GROUP BY a.name`
     }
 
     async function initializeMetadata() {
+      setMetadataStatus('Metadata is still loading...');
       try {
         const response = await fetch('/api/metadata', { method: 'GET' });
         const data = await response.json();
         if (!data.success) {
+          setMetadataStatus('Metadata failed to load. Intellisense may be incomplete.');
           return;
         }
 
@@ -323,8 +324,19 @@ GROUP BY a.name`
             }
           });
         });
+        setMetadataStatus('');
       } catch {
+        setMetadataStatus('Metadata failed to load. Intellisense may be incomplete.');
       }
+    }
+
+    function setMetadataStatus(value) {
+      const status = document.getElementById('metadataStatus');
+      if (!status) {
+        return;
+      }
+
+      status.textContent = value || '';
     }
 
     function initializeQueryEditor() {
@@ -358,13 +370,22 @@ GROUP BY a.name`
               endLineNumber: position.lineNumber,
               endColumn: position.column
             });
+            const currentLineText = model.getLineContent(position.lineNumber).slice(0, Math.max(0, position.column - 1));
+            const completionPrefix = getCompletionTokenPrefix(currentLineText);
+            const completionRange = new monaco.Range(
+              position.lineNumber,
+              Math.max(1, position.column - completionPrefix.length),
+              position.lineNumber,
+              position.column
+            );
 
             const keywordSuggestions = [
               'FROM', 'SELECT', 'INNER JOIN', 'ON', 'AS', 'WHERE', 'GROUP BY', 'ORDER BY', 'ASC', 'DESC', 'AND', 'OR', 'LIKE', 'NULL', 'COUNT', 'SUM', 'AVG', 'MIN', 'MAX'
             ].map(keyword => ({
               label: keyword,
               kind: monaco.languages.CompletionItemKind.Keyword,
-              insertText: keyword
+              insertText: keyword,
+              range: completionRange
             }));
 
             const aggregateFunctionSuggestions = [
@@ -377,7 +398,8 @@ GROUP BY a.name`
               label: item.label,
               kind: monaco.languages.CompletionItemKind.Function,
               insertText: item.insertText,
-              insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
+              insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+              range: completionRange
             }));
 
             const activeSources = getActiveSources(textUntilPosition);
@@ -387,7 +409,8 @@ GROUP BY a.name`
               .map(table => ({
                 label: table,
                 kind: monaco.languages.CompletionItemKind.Class,
-                insertText: table
+                insertText: table,
+                range: completionRange
               }));
 
             const sourceSuggestions = activeSources
@@ -397,10 +420,11 @@ GROUP BY a.name`
               .map(name => ({
                 label: name,
                 kind: monaco.languages.CompletionItemKind.Variable,
-                insertText: name
+                insertText: name,
+                range: completionRange
               }));
 
-            const fieldSuggestions = buildFieldSuggestions(activeSources, sourceQualifier);
+            const fieldSuggestions = buildFieldSuggestions(activeSources, sourceQualifier, completionRange);
 
             const context = detectCompletionContext(textUntilPosition);
             let suggestions = keywordSuggestions;
@@ -467,7 +491,8 @@ GROUP BY a.name`
       return DataverseToolsTemplateHelpers.getActiveSources(text);
     }
 
-    function buildFieldSuggestions(activeSources, sourceQualifier) {
+    function buildFieldSuggestions(activeSources, sourceQualifier, completionRange) {
+      const includeUnqualified = shouldIncludeUnqualifiedFieldSuggestions(sourceQualifier);
       const seen = new Set();
       const suggestions = [];
 
@@ -477,12 +502,13 @@ GROUP BY a.name`
         const fields = Array.from(state.knownFieldsByTable[source.table] || []);
         fields.sort((a, b) => a.localeCompare(b)).forEach(field => {
           const unqualifiedKey = field.toLowerCase();
-          if (!seen.has(unqualifiedKey)) {
+          if (includeUnqualified && !seen.has(unqualifiedKey)) {
             seen.add(unqualifiedKey);
             suggestions.push({
               label: field,
               kind: monaco.languages.CompletionItemKind.Field,
-              insertText: field
+              insertText: field,
+              range: completionRange
             });
           }
 
@@ -493,7 +519,8 @@ GROUP BY a.name`
             suggestions.push({
               label: qualifiedLabel,
               kind: monaco.languages.CompletionItemKind.Field,
-              insertText: qualifiedLabel
+              insertText: qualifiedLabel,
+              range: completionRange
             });
           }
         });
@@ -508,6 +535,14 @@ GROUP BY a.name`
 
     function detectCompletionContext(text) {
       return DataverseToolsTemplateHelpers.detectCompletionContext(text);
+    }
+
+    function getCompletionTokenPrefix(text) {
+      return DataverseToolsTemplateHelpers.getCompletionTokenPrefix(text);
+    }
+
+    function shouldIncludeUnqualifiedFieldSuggestions(sourceQualifier) {
+      return DataverseToolsTemplateHelpers.shouldIncludeUnqualifiedFieldSuggestions(sourceQualifier);
     }
 
     document.getElementById('searchBtn').addEventListener('click', async () => {
