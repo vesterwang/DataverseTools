@@ -20,9 +20,17 @@ public class AuditHistoryViewerTemplateTests
         Assert.Contains("id=\"insertExampleButton\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"openQueryFileInput\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"queryFileStatus\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"metadataStatus\"", html, StringComparison.Ordinal);
+        Assert.Contains("Metadata is still loading", html, StringComparison.Ordinal);
         Assert.Contains("Accounts with alias", html, StringComparison.Ordinal);
+        Assert.Contains("Deleted records", html, StringComparison.Ordinal);
+        Assert.Contains("WHERE operation = 3", html, StringComparison.Ordinal);
+        Assert.Contains("Select up to 10 fields", html, StringComparison.Ordinal);
         Assert.Contains("initializeQueryCollapse", html, StringComparison.Ordinal);
         Assert.Contains("updateDetailPanelMode", html, StringComparison.Ordinal);
+        Assert.Contains("/api/restore", html, StringComparison.Ordinal);
+        Assert.Contains("/api/audit-row", html, StringComparison.Ordinal);
+        Assert.Contains("restore-audit-button", html, StringComparison.Ordinal);
         Assert.Contains("id=\"resultsTable\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"paginationContainer\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"prevButton\"", html, StringComparison.Ordinal);
@@ -41,6 +49,9 @@ public class AuditHistoryViewerTemplateTests
         Assert.Contains("<details open", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<style>", html, StringComparison.Ordinal);
         Assert.Contains("loader.min.js", html, StringComparison.Ordinal);
+        Assert.Contains("getCompletionTokenPrefix", html, StringComparison.Ordinal);
+        Assert.Contains("shouldIncludeUnqualifiedFieldSuggestions", html, StringComparison.Ordinal);
+        Assert.Contains("range: completionRange", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"sequenceSelect\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"pageSizeSelect\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"viewModeSelect\"", html, StringComparison.Ordinal);

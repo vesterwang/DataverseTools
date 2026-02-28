@@ -337,6 +337,16 @@
     return "general";
   }
 
+  function getCompletionTokenPrefix(text) {
+    var input = (text || "").toString();
+    var match = input.match(/[A-Za-z0-9_\.]+$/);
+    return match ? match[0] : "";
+  }
+
+  function shouldIncludeUnqualifiedFieldSuggestions(sourceQualifier) {
+    return !sourceQualifier;
+  }
+
   function truncateText(text, maxChars) {
     if (!text || text.length <= maxChars) {
       return text;
@@ -389,6 +399,8 @@
     getActiveSources: getActiveSources,
     detectSourceQualifier: detectSourceQualifier,
     detectCompletionContext: detectCompletionContext,
+    getCompletionTokenPrefix: getCompletionTokenPrefix,
+    shouldIncludeUnqualifiedFieldSuggestions: shouldIncludeUnqualifiedFieldSuggestions,
     truncateText: truncateText,
     normalizeCardinality: normalizeCardinality,
     normalizeFieldTypeName: normalizeFieldTypeName,

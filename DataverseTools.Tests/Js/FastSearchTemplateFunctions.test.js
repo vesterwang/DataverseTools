@@ -19,3 +19,15 @@ test("FastSearch: detect completion qualifiers and context", () => {
   assert.equal(helpers.detectCompletionContext("FROM acc"), "from");
   assert.equal(helpers.detectCompletionContext("WHERE a."), "where");
 });
+
+test("FastSearch: getCompletionTokenPrefix tracks alias token for replacement", () => {
+  assert.equal(helpers.getCompletionTokenPrefix("SELECT a."), "a.");
+  assert.equal(helpers.getCompletionTokenPrefix("WHERE a.acc"), "a.acc");
+  assert.equal(helpers.getCompletionTokenPrefix("SELECT "), "");
+});
+
+test("FastSearch: unqualified field suggestions are disabled when qualifier exists", () => {
+  assert.equal(helpers.shouldIncludeUnqualifiedFieldSuggestions(null), true);
+  assert.equal(helpers.shouldIncludeUnqualifiedFieldSuggestions(""), true);
+  assert.equal(helpers.shouldIncludeUnqualifiedFieldSuggestions("a"), false);
+});
