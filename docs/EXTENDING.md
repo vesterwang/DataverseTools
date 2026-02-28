@@ -156,7 +156,7 @@ Implement row mapping in:
 
 When implementing `IToolCommand`, you can control command behavior using these properties:
 
-- **`SuppressProgressIndicator`** (default: `false`) - Set to `true` for UI commands or quick operations that shouldn't show elapsed time progress messages. Example: `Open-FastSearch`, `Open-MetadataExplorer`.
+- **`SuppressProgressIndicator`** (default: `false`) - Set to `true` for UI commands or quick operations that shouldn't show elapsed time progress messages. Example: `Open-FastSearch`, `Open-MetadataExplorer`, `Open-AuditHistoryViewer`.
 
 - **`RequiresActiveEnvironment`** (default: `true`) - Set to `false` for commands that don't need a Dataverse environment connection. The runtime skips the environment banner for these commands. Example: `List-Command`, `List-Environment`, `Add-Environment`, `Use-Environment`.
 

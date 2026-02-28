@@ -216,6 +216,7 @@ When the command catalog grows, use these management commands:
 - `Open-ConfigFile` - opens `dataverse.tools.json` in your system default app/editor.
 - `Clear-Console` - clears current console output (alias: `Clear`).
 - `Open-SecurityRoleMatrix` - opens an interactive matrix of role privileges by table/task for audit reviews.
+- `Open-AuditHistoryViewer` - opens an interactive audit history UI with SQL-style search results on the left and record timeline details on the right.
 
 Disabled commands are persisted in `dataverse.tools.json` and stay disabled in future sessions.
 
@@ -308,6 +309,29 @@ Inside the UI, you can:
 - privilege depth labels follow Power Apps terms (`None`, `User`, `Business Unit`, `Parent: Child Business Units`, `Organization`)
 - open selected/compare security roles in Power Apps from direct role editor links
 - reload matrix data after role updates
+
+## Audit History Viewer
+
+Use `Open-AuditHistoryViewer` to open a browser UI for faster audit investigation workflows.
+
+Usage:
+
+```text
+Open-AuditHistoryViewer
+```
+
+Inside the UI, you can:
+
+- use a multi-line query editor with `FROM`-first syntax and metadata-backed intellisense (for example `FROM contact ...`)
+- use query toolbar actions similar to Fast Search (`New Query`, `Save Query`, `Open Query`, `Select an example`, `Insert Example`, `Search`)
+- select up to 4 fields in the query editor (`SELECT *` is not supported)
+- click `Search` to lazy-load paged results in the left panel (results are not auto-loaded on initial open)
+- review selected query fields in a sortable search-results table (click column headers to sort)
+- select a result row and load all audits for that record in the right panel (ordered by date descending)
+- when querying `FROM audit`, select a row to load `RetrieveAuditDetails` output in the right detail panel for that audit record
+- filter right-panel history by event and switch between list and timeline views
+- in timeline mode, review connected event nodes with event-specific icons and click a node to load detailed audit changes
+- inspect changed fields using expanded detail sections (old/new values)
 
 ## Batch Jobs
 
