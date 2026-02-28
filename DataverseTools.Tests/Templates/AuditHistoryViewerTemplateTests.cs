@@ -11,6 +11,8 @@ public class AuditHistoryViewerTemplateTests
 
         Assert.Contains("id=\"queryEditor\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"query\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"queryCollapseButton\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"querySection\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"newQueryButton\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"saveQueryButton\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"openQueryButton\"", html, StringComparison.Ordinal);
@@ -19,6 +21,7 @@ public class AuditHistoryViewerTemplateTests
         Assert.Contains("id=\"openQueryFileInput\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"queryFileStatus\"", html, StringComparison.Ordinal);
         Assert.Contains("Accounts with alias", html, StringComparison.Ordinal);
+        Assert.Contains("initializeQueryCollapse", html, StringComparison.Ordinal);
         Assert.Contains("updateDetailPanelMode", html, StringComparison.Ordinal);
         Assert.Contains("id=\"resultsTable\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"paginationContainer\"", html, StringComparison.Ordinal);

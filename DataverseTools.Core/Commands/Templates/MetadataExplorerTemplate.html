@@ -13,22 +13,25 @@
         <div class="muted">{{ENVIRONMENT_INFO_HTML}}</div>
     </section>
 
-    <section class="panel toolbar">
-        <div class="controls-row">
-            <select id="solutionSelect">
-                <option value="">Select solution...</option>
-            </select>
-            <select id="focusSelect">
-                <option value="all">Focus: Tables + Columns</option>
-                <option value="tables">Focus: Tables only</option>
-                <option value="columns">Focus: Columns only</option>
-            </select>
-            <button id="refreshButton" type="button">Refresh</button>
-            <button id="closeButton" class="dvt-close-button" type="button">Close</button>
-        </div>
-        <div class="search-row">
-            <input id="searchInput" type="text" placeholder="Search tables or columns (logical/display/schema)..." autofocus disabled />
-            <p class="search-hint">Search rules: <code>account,contact</code> = OR, <code>!acc</code> = exclude contains, <code>%ount</code> = ends with, <code>!%ount</code> = not ending with, <code>^acc</code> = starts with, <code>=account</code> = exact.</p>
+    <section class="panel toolbar query-panel">
+        <button id="queryCollapseButton" class="query-collapse-button" type="button" aria-expanded="true" aria-controls="querySection" title="Collapse query section">-</button>
+        <div id="querySection" class="query-section">
+            <div class="controls-row">
+                <select id="solutionSelect">
+                    <option value="">Select solution...</option>
+                </select>
+                <select id="focusSelect">
+                    <option value="all">Focus: Tables + Columns</option>
+                    <option value="tables">Focus: Tables only</option>
+                    <option value="columns">Focus: Columns only</option>
+                </select>
+                <button id="refreshButton" type="button">Refresh</button>
+                <button id="closeButton" class="dvt-close-button" type="button">Close</button>
+            </div>
+            <div class="search-row">
+                <input id="searchInput" type="text" placeholder="Search tables or columns (logical/display/schema)..." autofocus disabled />
+                <p class="search-hint">Search rules: <code>account,contact</code> = OR, <code>!acc</code> = exclude contains, <code>%ount</code> = ends with, <code>!%ount</code> = not ending with, <code>^acc</code> = starts with, <code>=account</code> = exact.</p>
+            </div>
         </div>
     </section>
 
@@ -73,6 +76,8 @@
     const detailSubtitle = document.getElementById("detailSubtitle");
     const detailContent = document.getElementById("detailContent");
     const detailPowerAppsLink = document.getElementById("detailPowerAppsLink");
+    const queryCollapseButton = document.getElementById("queryCollapseButton");
+    const querySection = document.getElementById("querySection");
 
     solutionSelect.addEventListener("change", () => {
         const selected = solutionSelect.value || "";
@@ -102,6 +107,27 @@
     });
     searchInput.addEventListener("input", () => applyFilters());
     focusSelect.addEventListener("change", () => applyFilters());
+    initializeQueryCollapse();
+
+    function initializeQueryCollapse() {
+        if (!queryCollapseButton || !querySection) {
+            return;
+        }
+
+        const setCollapsed = collapsed => {
+            querySection.style.display = collapsed ? "none" : "grid";
+            queryCollapseButton.textContent = collapsed ? "+" : "-";
+            queryCollapseButton.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            queryCollapseButton.title = collapsed ? "Expand query section" : "Collapse query section";
+        };
+
+        queryCollapseButton.addEventListener("click", () => {
+            const collapsed = querySection.style.display === "none";
+            setCollapsed(!collapsed);
+        });
+
+        setCollapsed(false);
+    }
 
     function norm(value) {
         return (value || "").toString().toLowerCase();

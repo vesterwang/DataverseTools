@@ -16,22 +16,27 @@
     <section class="panel toolbar">
         <div class="query-row">
             <div class="editor-wrap">
-                <div class="controls-row audit-toolbar-row">
-                    <button id="newQueryButton" type="button">New Query</button>
-                    <button id="saveQueryButton" type="button">Save Query</button>
-                    <button id="openQueryButton" type="button">Open Query</button>
-                    <select id="exampleQuerySelect">
-                        <option value="">Select an example...</option>
-                    </select>
-                    <button id="insertExampleButton" type="button">Insert Example</button>
-                    <button id="searchButton" type="button">Search</button>
-                    <button id="closeButton" class="dvt-close-button" type="button">Close</button>
+                <div class="query-panel">
+                    <button id="queryCollapseButton" class="query-collapse-button" type="button" aria-expanded="true" aria-controls="querySection" title="Collapse query section">-</button>
+                    <div id="querySection" class="query-section">
+                        <div class="controls-row audit-toolbar-row">
+                            <button id="newQueryButton" type="button">New Query</button>
+                            <button id="saveQueryButton" type="button">Save Query</button>
+                            <button id="openQueryButton" type="button">Open Query</button>
+                            <select id="exampleQuerySelect">
+                                <option value="">Select an example...</option>
+                            </select>
+                            <button id="insertExampleButton" type="button">Insert Example</button>
+                            <button id="searchButton" type="button">Search</button>
+                            <button id="closeButton" class="dvt-close-button" type="button">Close</button>
+                        </div>
+                        <input id="openQueryFileInput" type="file" accept=".sql,.txt,text/plain" hidden />
+                        <div id="queryEditor"></div>
+                        <textarea id="query" placeholder="FROM contact&#10;SELECT fullname&#10;Order By createdon DESC"></textarea>
+                        <p class="search-hint">Fast-search syntax supports <code>FROM</code>-first statements. GROUP BY is not supported in this viewer.</p>
+                        <div id="queryFileStatus" class="muted"></div>
+                    </div>
                 </div>
-                <input id="openQueryFileInput" type="file" accept=".sql,.txt,text/plain" hidden />
-                <div id="queryEditor"></div>
-                <textarea id="query" placeholder="FROM contact&#10;SELECT fullname&#10;Order By createdon DESC"></textarea>
-                <p class="search-hint">Fast-search syntax supports <code>FROM</code>-first statements. GROUP BY is not supported in this viewer.</p>
-                <div id="queryFileStatus" class="muted"></div>
             </div>
         </div>
     </section>
@@ -161,6 +166,7 @@ ORDER BY createdon DESC`
 
     initializeMetadata();
     initializeQueryEditor();
+    initializeQueryCollapse();
     initializeExampleQueries();
     initializeQueryFileActions();
 
@@ -291,6 +297,31 @@ ORDER BY createdon DESC`
       }, () => {
         fallbackTextarea.style.display = 'block';
       });
+    }
+
+    function initializeQueryCollapse() {
+      const collapseButton = document.getElementById("queryCollapseButton");
+      const querySection = document.getElementById("querySection");
+      if (!collapseButton || !querySection) {
+        return;
+      }
+
+      const setCollapsed = collapsed => {
+        querySection.style.display = collapsed ? "none" : "block";
+        collapseButton.textContent = collapsed ? "+" : "-";
+        collapseButton.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        collapseButton.title = collapsed ? "Expand query section" : "Collapse query section";
+        if (!collapsed && monacoEditor) {
+          monacoEditor.layout();
+        }
+      };
+
+      collapseButton.addEventListener("click", () => {
+        const collapsed = querySection.style.display === "none";
+        setCollapsed(!collapsed);
+      });
+
+      setCollapsed(false);
     }
 
     function initializeExampleQueries() {

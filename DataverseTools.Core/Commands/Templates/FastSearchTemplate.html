@@ -9,30 +9,35 @@
 <body class="dvt-fastsearch">
   <h1>Dataverse Fast Search</h1>
   <div id="environmentInfo">{{ENVIRONMENT_INFO_HTML}}</div>
-  <div class="row" id="toolbarRow">
-    <button id="newBtn">New Query</button>
-    <button id="saveQueryBtn" type="button">Save Query</button>
-    <button id="openQueryBtn" type="button">Open Query</button>
-    <button id="exportBtn">Export CSV</button>
-    <select id="exampleQuerySelect">
-      <option value="">Select an example...</option>
-    </select>
-    <button id="insertExampleBtn" type="button">Insert Example</button>
-    <button id="closeBtn" class="dvt-close-button" type="button">Close</button>
-  </div>
-  <input id="openQueryFileInput" type="file" accept=".sql,.txt,text/plain" hidden />
-  <div id="queryEditor"></div>
-  <textarea id="query" placeholder="FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC"></textarea>
-  <div class="row">
-    <label for="pageSize">Page size</label>
-    <input id="pageSize" type="number" min="1" max="500" value="__DEFAULT_PAGE_SIZE__" />
-    <label for="showTranslatedQuery">
-      <input id="showTranslatedQuery" type="checkbox" />
-      Show translated query
-    </label>
-  </div>
-  <div class="row">
-    <button id="searchBtn" class="dvt-search-button">Search</button>
+  <div class="query-panel">
+    <button id="queryCollapseButton" class="query-collapse-button" type="button" aria-expanded="true" aria-controls="querySection" title="Collapse query section">-</button>
+    <div id="querySection" class="query-section">
+      <div class="row" id="toolbarRow">
+        <button id="newBtn">New Query</button>
+        <button id="saveQueryBtn" type="button">Save Query</button>
+        <button id="openQueryBtn" type="button">Open Query</button>
+        <button id="exportBtn">Export CSV</button>
+        <select id="exampleQuerySelect">
+          <option value="">Select an example...</option>
+        </select>
+        <button id="insertExampleBtn" type="button">Insert Example</button>
+        <button id="closeBtn" class="dvt-close-button" type="button">Close</button>
+      </div>
+      <input id="openQueryFileInput" type="file" accept=".sql,.txt,text/plain" hidden />
+      <div id="queryEditor"></div>
+      <textarea id="query" placeholder="FROM contact\nSELECT fullname, emailaddress1\nORDER BY fullname DESC"></textarea>
+      <div class="row">
+        <label for="pageSize">Page size</label>
+        <input id="pageSize" type="number" min="1" max="500" value="__DEFAULT_PAGE_SIZE__" />
+        <label for="showTranslatedQuery">
+          <input id="showTranslatedQuery" type="checkbox" />
+          Show translated query
+        </label>
+      </div>
+      <div class="row">
+        <button id="searchBtn" class="dvt-search-button">Search</button>
+      </div>
+    </div>
   </div>
   <div id="loadInfo">⚠️ First search may take longer due to Dataverse initialization. Later searches should be faster.</div>
   <div id="progressContainer">
@@ -129,6 +134,7 @@ GROUP BY a.name`
 
     initializeMetadata();
     initializeQueryEditor();
+    initializeQueryCollapse();
     initializeExampleQueries();
     initializeQueryFileActions();
     updateActionButtonsState();
@@ -412,6 +418,32 @@ GROUP BY a.name`
       }, () => {
         fallbackTextarea.style.display = 'block';
       });
+    }
+
+    function initializeQueryCollapse() {
+      const collapseButton = document.getElementById('queryCollapseButton');
+      const querySection = document.getElementById('querySection');
+      if (!collapseButton || !querySection) {
+        return;
+      }
+
+      const setCollapsed = collapsed => {
+        querySection.style.display = collapsed ? 'none' : 'block';
+        collapseButton.textContent = collapsed ? '+' : '-';
+        collapseButton.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        collapseButton.title = collapsed ? 'Expand query section' : 'Collapse query section';
+
+        if (!collapsed && monacoEditor) {
+          monacoEditor.layout();
+        }
+      };
+
+      collapseButton.addEventListener('click', () => {
+        const collapsed = querySection.style.display === 'none';
+        setCollapsed(!collapsed);
+      });
+
+      setCollapsed(false);
     }
 
     function getQueryText() {
