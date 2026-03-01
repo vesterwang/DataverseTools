@@ -1,0 +1,47 @@
+.dvt-metadata-explorer .role-select-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.dvt-metadata-explorer .role-check {
+  margin-right: 8px;
+}
+
+.dvt-metadata-explorer .compare-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dvt-metadata-explorer .diff-chip {
+  display: inline-block;
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  border: 1px solid var(--dvt-line);
+  background: #f4f7fa;
+  color: var(--dvt-muted);
+  white-space: nowrap;
+}
+
+.dvt-metadata-explorer .diff-chip.diff {
+  background: #fde8e8;
+  border-color: #f5b7b7;
+  color: #8a1c1c;
+  font-weight: 600;
+}
+
+.dvt-metadata-explorer .diff-chip.same {
+  background: #e8f3ec;
+  border-color: #bfdcc9;
+  color: #215a35;
+}
+
+.dvt-metadata-explorer .result-section-title {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+

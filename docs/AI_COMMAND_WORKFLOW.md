@@ -36,8 +36,11 @@ Use this when adding or updating browser-based command UIs.
 
 - Keep all HTML templates under `DataverseTools.Core/Commands/Templates`.
 - Reuse shared assets by referencing relative files in templates: `<link rel="stylesheet" href="./SharedStyles.css" />` and `<script src="./SharedScripts.js"></script>`.
+- Keep command-specific logic in external files (`<TemplateName>.js`) and keep template-specific styles in external files (`<TemplateName>.css`) when needed.
+- Keep only small runtime config bootstraps inline in HTML (for token replacement values such as environment URL, default page size, or serialized payload data).
+- Reuse shared JS components for repeated behaviors (for example `TemplateUiRuntime.js` and `QueryCollapse.js`) before adding template-local duplicates.
 - Load templates via `HtmlTemplateRenderer.Render("<TemplateName>.html")` instead of reading embedded resources directly from each command.
-- Keep command-specific styles and logic in the template file, but prefer shared tokens/components before adding duplicate CSS/JS.
+- Serve static template assets via `HtmlTemplateRenderer.TryGetTemplateAsset(...)` to avoid per-command route duplication.
 
 ## Example prompt
 

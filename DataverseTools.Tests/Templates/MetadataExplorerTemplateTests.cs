@@ -15,7 +15,9 @@ public class MetadataExplorerTemplateTests
         Assert.Contains("id=\"querySection\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"tableList\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"detailContent\"", html, StringComparison.Ordinal);
-        Assert.Contains("initializeQueryCollapse", html, StringComparison.Ordinal);
+        Assert.Contains("MetadataExplorerTemplate.js", html, StringComparison.Ordinal);
+        Assert.Contains("QueryCollapse.js", html, StringComparison.Ordinal);
+        Assert.Contains("TemplateUiRuntime.js", html, StringComparison.Ordinal);
         Assert.Contains("TemplateJsHelpers.js", html, StringComparison.Ordinal);
     }
 

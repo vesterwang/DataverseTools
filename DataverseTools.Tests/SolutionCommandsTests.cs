@@ -585,7 +585,10 @@ public class SolutionCommandsTests
 
             Assert.Equal(0, exitCode);
             Assert.True(File.Exists(expectedPath));
+            var scriptPath = Path.Combine(workingDirectory, "ErDiagramTemplate.js");
+            Assert.True(File.Exists(scriptPath));
             var html = await File.ReadAllTextAsync(expectedPath);
+            var script = await File.ReadAllTextAsync(scriptPath);
             Assert.Contains("Entity Relationship Diagram", html);
             Assert.Contains("contact_customer_accounts", html);
             Assert.Contains("\"logicalName\":\"account\"", html);
@@ -596,9 +599,9 @@ public class SolutionCommandsTests
             Assert.Contains("\"fromCardinality\":\"N\"", html);
             Assert.Contains("\"toCardinality\":\"1\"", html);
             Assert.Contains("\"showRelationshipLabels\":false", html);
-            Assert.Contains("Display Name:", html);
-            Assert.Contains("Logical Name:", html);
-            Assert.Contains("Type:", html);
+            Assert.Contains("Display Name:", script);
+            Assert.Contains("Logical Name:", script);
+            Assert.Contains("Type:", script);
             Assert.Contains("id=\"saveDiagram\"", html);
             Assert.Contains("id=\"resetLayout\"", html);
             Assert.Contains("id=\"entityList\"", html);

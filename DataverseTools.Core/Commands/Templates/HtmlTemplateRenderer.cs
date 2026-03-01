@@ -34,12 +34,69 @@ internal static class HtmlTemplateRenderer
         return GetResourceText(TemplateJsHelpersFileName);
     }
 
+    public static bool TryGetTemplateAsset(string requestPath, out string contentType, out string content)
+    {
+        contentType = string.Empty;
+        content = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(requestPath))
+        {
+            return false;
+        }
+
+        var fileName = requestPath.Trim().TrimStart('/');
+        if (string.IsNullOrWhiteSpace(fileName)
+            || fileName.Contains('/', StringComparison.Ordinal)
+            || fileName.Contains('\\', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(fileName);
+        if (extension.Equals(".css", StringComparison.OrdinalIgnoreCase))
+        {
+            contentType = "text/css; charset=utf-8";
+        }
+        else if (extension.Equals(".js", StringComparison.OrdinalIgnoreCase))
+        {
+            contentType = "application/javascript; charset=utf-8";
+        }
+        else
+        {
+            return false;
+        }
+
+        try
+        {
+            content = fileName.Equals(SharedScriptsFileName, StringComparison.OrdinalIgnoreCase)
+                ? GetSharedScripts()
+                : GetResourceText(fileName);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     public static void WriteSharedAssets(string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
         File.WriteAllText(Path.Combine(outputDirectory, SharedStylesFileName), GetSharedStyles());
         File.WriteAllText(Path.Combine(outputDirectory, SharedScriptsFileName), GetSharedScripts());
         File.WriteAllText(Path.Combine(outputDirectory, TemplateJsHelpersFileName), GetTemplateJsHelpers());
+    }
+
+    public static void WriteAssets(string outputDirectory, params string[] fileNames)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        foreach (var fileName in fileNames.Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var content = fileName.Equals(SharedScriptsFileName, StringComparison.OrdinalIgnoreCase)
+                ? GetSharedScripts()
+                : GetResourceText(fileName);
+            File.WriteAllText(Path.Combine(outputDirectory, fileName), content);
+        }
     }
 
     private static string GetResourceText(string fileName)

@@ -70,7 +70,12 @@ internal sealed class SolutionErDiagramHtmlWriter
             outputDirectory = Directory.GetCurrentDirectory();
         }
 
-        HtmlTemplateRenderer.WriteSharedAssets(outputDirectory);
+        HtmlTemplateRenderer.WriteAssets(
+            outputDirectory,
+            "SharedStyles.css",
+            "SharedScripts.js",
+            "TemplateJsHelpers.js",
+            "ErDiagramTemplate.js");
         File.WriteAllText(outputPath, html);
         return outputPath;
     }

@@ -13,6 +13,7 @@ public class ErDiagramTemplateTests
         Assert.Contains("id=\"entityList\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"fit\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"saveDiagram\"", html, StringComparison.Ordinal);
+        Assert.Contains("ErDiagramTemplate.js", html, StringComparison.Ordinal);
         Assert.Contains("TemplateJsHelpers.js", html, StringComparison.Ordinal);
     }
 
@@ -44,6 +45,7 @@ public class ErDiagramTemplateTests
             var resultPath = (string?)writeMethod!.Invoke(writer, [outputPath, "contoso_core", "dev", model, true]);
             Assert.Equal(outputPath, resultPath);
             Assert.True(File.Exists(outputPath));
+            Assert.True(File.Exists(Path.Combine(outputDirectory, "ErDiagramTemplate.js")));
 
             var html = File.ReadAllText(outputPath);
             Assert.Contains("ER Diagram - contoso_core", html, StringComparison.Ordinal);

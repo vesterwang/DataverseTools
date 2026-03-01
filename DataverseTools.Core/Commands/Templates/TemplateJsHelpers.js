@@ -396,6 +396,7 @@
     matchesQuery: matchesQuery,
     getPositivePatterns: getPositivePatterns,
     highlightText: highlightText,
+    escapeHtml: escapeHtml,
     getActiveSources: getActiveSources,
     detectSourceQualifier: detectSourceQualifier,
     detectCompletionContext: detectCompletionContext,

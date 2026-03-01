@@ -15,6 +15,10 @@ public class SecurityRoleMatrixTemplateTests
         Assert.Contains("id=\"roleList\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"compareButton\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"detailContent\"", html, StringComparison.Ordinal);
+        Assert.Contains("SecurityRoleMatrixTemplate.css", html, StringComparison.Ordinal);
+        Assert.Contains("SecurityRoleMatrixTemplate.js", html, StringComparison.Ordinal);
+        Assert.Contains("TemplateUiRuntime.js", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<style>", html, StringComparison.Ordinal);
         Assert.Contains("TemplateJsHelpers.js", html, StringComparison.Ordinal);
     }
 
