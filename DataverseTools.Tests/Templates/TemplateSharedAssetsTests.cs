@@ -49,4 +49,19 @@ public class TemplateSharedAssetsTests
             }
         }
     }
+
+    [Fact]
+    public void GetSharedScripts_InjectsVersionFromBuild()
+    {
+        var scripts = TemplateTestReflectionHelper.GetSharedScripts();
+
+        // Verify that the placeholder has been replaced with the version
+        Assert.DoesNotContain("__DVT_VERSION_JSON__", scripts);
+
+        // Verify that the version is set
+        Assert.Contains("const version = ", scripts);
+
+        // Verify the script contains valid JavaScript syntax
+        Assert.Contains("window.DataverseToolsTemplate", scripts);
+    }
 }

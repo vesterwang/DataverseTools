@@ -40,6 +40,14 @@ internal static class TemplateTestReflectionHelper
         method!.Invoke(null, [outputDirectory, fileNames]);
     }
 
+    public static string GetSharedScripts()
+    {
+        var rendererType = GetRendererType();
+        var method = rendererType.GetMethod("GetSharedScripts", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        return (string)method!.Invoke(null, [])!;
+    }
+
     public static Type GetCoreType(string fullName)
     {
         var type = typeof(OpenFastSearchCommand).Assembly.GetType(fullName);

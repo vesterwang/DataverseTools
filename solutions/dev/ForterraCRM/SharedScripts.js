@@ -1,6 +1,6 @@
 (function () {
   window.DataverseToolsTemplate = window.DataverseToolsTemplate || {};
-  const version = "0.1.0-beta.1";
+  const version = __DVT_VERSION_JSON__;
 
   let shutdownRequested = false;
 
