@@ -8,44 +8,65 @@
 </head>
 <body class="dvt-er-diagram">
   <div class="layout">
-    <aside class="sidebar">
-      <h1>Entity Relationship Diagram</h1>
-      <div class="muted">Solution: <strong>{{SOLUTION_NAME}}</strong></div>
-      <div class="muted">Environment: <strong>{{ENVIRONMENT_NAME}}</strong></div>
+    <section class="panel header er-header">
+      <h1>Datavers Entity Relationship Viewer</h1>
+      <div class="muted">{{ENVIRONMENT_INFO_HTML}}</div>
+      {{STATUS_MESSAGE_HTML}}
       <div class="stats" id="stats"></div>
-      <div class="controls">
-        <input id="search" type="search" placeholder="Filter entities..." />
-        <button id="fit">Fit to Screen</button>
-        <button id="resetLayout">Reset Layout</button>
-        <button id="saveDiagram">Save Diagram</button>
-      </div>
-      <section class="entity-filter">
-        <h2>Entities</h2>
-        <div class="entity-actions">
-          <button id="selectAllEntities" type="button">Select All</button>
-          <button id="clearAllEntities" type="button">Clear All</button>
+    </section>
+
+    <section class="panel toolbar query-panel er-toolbar">
+      <form id="loadForm" class="controls-row er-toolbar-row" method="get">
+        <select id="solutionSelect" name="solution" aria-label="Solution">
+          <option value="">-- Select Solution --</option>
+        </select>
+        <button id="loadDiagram" type="submit">Load Diagram</button>
+        <button id="fit" type="button">Fit to Screen</button>
+        <button id="resetLayout" type="button">Reset Layout</button>
+        <button id="saveDiagram" type="button">Export Diagram</button>
+        <button id="closeButton" type="button" class="dvt-close-button">Close</button>
+      </form>
+    </section>
+
+    <section class="workspace">
+      <aside class="panel entity-pane">
+        <section class="entity-filter">
+          <h2>Entities</h2>
+          <input id="search" type="search" placeholder="Filter entities..." />
+          <div class="entity-actions">
+            <button id="selectAllEntities" type="button">Select All</button>
+            <button id="clearAllEntities" type="button">Clear All</button>
+          </div>
+          <div id="entityList" class="entity-list"></div>
+        </section>
+        <div class="help">Drag entities to rearrange. Use mouse wheel to zoom and drag blank canvas to pan.</div>
+      </aside>
+
+      <main class="diagram-wrap panel">
+        <div id="progressContainer" aria-live="polite">
+          <div id="progressTrack">
+            <div id="progressBar"></div>
+          </div>
+          <div id="progressText">Building ER diagram...</div>
         </div>
-        <div id="entityList" class="entity-list"></div>
-      </section>
-      <div class="help">Drag entities to rearrange. Use mouse wheel to zoom and drag blank canvas to pan.</div>
-    </aside>
-    <main class="diagram-wrap">
-      <svg id="diagram" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#5c677d"></path>
-          </marker>
-        </defs>
-        <g id="viewport">
-          <g id="edges"></g>
-          <g id="nodes"></g>
-          <g id="labels"></g>
-        </g>
-      </svg>
-    </main>
+        <svg id="diagram" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#5c677d"></path>
+            </marker>
+          </defs>
+          <g id="viewport">
+            <g id="edges"></g>
+            <g id="nodes"></g>
+            <g id="labels"></g>
+          </g>
+        </svg>
+      </main>
+    </section>
   </div>
   <script src="./TemplateJsHelpers.js"></script>
   <script src="./SharedScripts.js"></script>
+  <script src="./TemplateUiRuntime.js"></script>
   <script>
     window.DataverseToolsTemplateConfig = { data: {{DATA_JSON}} };
   </script>

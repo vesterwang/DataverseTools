@@ -7,12 +7,23 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
     const nodesLayer = document.getElementById('nodes');
     const stats = document.getElementById('stats');
     const search = document.getElementById('search');
+    const solutionSelect = document.getElementById('solutionSelect');
+    const loadDiagramButton = document.getElementById('loadDiagram');
     const fitButton = document.getElementById('fit');
     const resetLayoutButton = document.getElementById('resetLayout');
     const saveDiagramButton = document.getElementById('saveDiagram');
+    const closeButton = document.getElementById('closeButton');
+    const loadForm = document.getElementById('loadForm');
     const entityList = document.getElementById('entityList');
     const selectAllEntitiesButton = document.getElementById('selectAllEntities');
     const clearAllEntitiesButton = document.getElementById('clearAllEntities');
+    const progressContainer = document.getElementById('progressContainer');
+    const progressText = document.getElementById('progressText');
+    const preferredSolutionName = (data.solution && data.solution.toLowerCase() !== 'select a solution')
+      ? data.solution
+      : '';
+    let solutionsLoading = false;
+    let shouldShutdownOnUnload = true;
 
     const state = {
       scale: 1,
@@ -39,6 +50,13 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
       .sort((a, b) => a.logicalName.localeCompare(b.logicalName))
       .map(entity => ({
         ...entity,
+        fields: Array.isArray(entity.fields) ? entity.fields : [],
+        fieldsLoaded: Array.isArray(entity.fields),
+        fieldsLoading: false,
+        fieldLoadError: '',
+        fieldCount: Number.isFinite(entity.fieldCount)
+          ? entity.fieldCount
+          : (Array.isArray(entity.fields) ? entity.fields.length : 0),
         width: 280,
         height: 72,
         expanded: false,
@@ -91,19 +109,29 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
     }
 
     function getVisibleFields(node) {
+      if (!node.fieldsLoaded) {
+        if (node.fieldsLoading && node.expanded) {
+          return [{ __status: 'loading' }];
+        }
+
+        if (node.fieldLoadError && node.expanded) {
+          return [{ __status: 'error', message: node.fieldLoadError }];
+        }
+      }
+
       if (state.searchText && node.searchExpanded) {
-        const matches = node.fields.filter(field => {
+        const matches = (node.fields || []).filter(field => {
           const key = `${field.displayName} ${field.logicalName} ${field.typeName}`.toLowerCase();
           return key.includes(state.searchText);
         });
-        return matches.length > 0 ? matches : node.fields;
+        return matches.length > 0 ? matches : (node.fields || []);
       }
 
       if (!node.expanded) {
         return [];
       }
 
-      return node.fields;
+      return node.fields || [];
     }
 
     function recalcNodeSizes() {
@@ -190,7 +218,7 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
         .slice()
         .sort((left, right) =>
           (degreeMap.get(right.id) ?? 0) - (degreeMap.get(left.id) ?? 0)
-          || right.fields.length - left.fields.length
+          || right.fieldCount - left.fieldCount
           || left.logicalName.localeCompare(right.logicalName))[0];
 
       const levels = new Map();
@@ -374,7 +402,7 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
         }
 
         handles.toggle.textContent = (node.expanded || node.searchExpanded) ? '−' : '+';
-        handles.subTitle.textContent = `${node.logicalName} (${node.fields.length} fields)`;
+        handles.subTitle.textContent = `${node.logicalName} (${node.fieldCount} fields)`;
         const maxFieldChars = Math.max(16, Math.floor((node.width - 24) / 6.2));
 
         for (let i = 0; i < handles.fieldNodes.length; i++) {
@@ -388,6 +416,18 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
           element.style.display = 'block';
           element.setAttribute('x', '10');
           element.setAttribute('y', String(FIELD_START_Y + i * FIELD_LINE_HEIGHT));
+          if (field.__status === 'loading') {
+            element.setAttribute('class', 'field');
+            element.replaceChildren(document.createTextNode('Loading fields...'));
+            continue;
+          }
+
+          if (field.__status === 'error') {
+            element.setAttribute('class', 'field match');
+            element.replaceChildren(document.createTextNode(`Field load failed: ${truncateText(field.message || 'Unknown error', Math.max(10, maxFieldChars - 18))}`));
+            continue;
+          }
+
           const isMatch = state.searchText && (`${field.displayName} ${field.logicalName}`.toLowerCase().includes(state.searchText));
           element.setAttribute('class', isMatch ? 'field match' : 'field');
 
@@ -403,25 +443,195 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
       viewport.setAttribute('transform', `translate(${state.tx} ${state.ty}) scale(${state.scale})`);
     }
 
-    function applyFilter(text) {
-      const filter = text.trim().toLowerCase();
-      state.searchText = filter;
-
-      for (const node of nodes) {
-        const entityKey = `${node.label} ${node.logicalName} ${node.schemaName}`.toLowerCase();
-        const entityMatch = !filter || entityKey.includes(filter);
-        const fieldMatches = node.fields.filter(field => {
-          const fieldKey = `${field.displayName} ${field.logicalName} ${field.typeName}`.toLowerCase();
-          return filter && fieldKey.includes(filter);
-        });
-
-        node.visible = node.included && (entityMatch || fieldMatches.length > 0);
-        node.searchExpanded = filter.length > 0 && fieldMatches.length > 0;
+    function setProgressVisible(visible, message) {
+      if (!progressContainer) {
+        return;
       }
 
-      renderEntityList();
-      layoutNodes(true);
+      if (message && progressText) {
+        progressText.textContent = message;
+      }
+
+      progressContainer.style.display = visible ? 'block' : 'none';
+    }
+
+    function runWithProgress(message, callback) {
+      setProgressVisible(true, message);
+      requestAnimationFrame(() => {
+        try {
+          callback();
+        } finally {
+          setProgressVisible(false);
+          updateControlState();
+        }
+      });
+    }
+
+    async function ensureNodeFieldsLoaded(node) {
+      if (!node || node.fieldsLoaded || node.fieldsLoading) {
+        return;
+      }
+
+      const solutionName = data.solution || '';
+      if (!solutionName || !node.logicalName) {
+        node.fields = [];
+        node.fieldsLoaded = true;
+        node.fieldLoadError = '';
+        return;
+      }
+
+      node.fieldsLoading = true;
+      node.fieldLoadError = '';
       draw();
+
+      try {
+        const response = await fetch(`/api/entityfields?solution=${encodeURIComponent(solutionName)}&entity=${encodeURIComponent(node.logicalName)}`, { method: 'GET' });
+        const payload = await response.json();
+        if (!payload.success) {
+          throw new Error(payload.error || 'Unknown error');
+        }
+
+        node.fields = Array.isArray(payload.fields) ? payload.fields : [];
+        node.fieldsLoaded = true;
+        node.fieldCount = node.fields.length;
+      } catch (error) {
+        node.fieldLoadError = (error && error.message) ? error.message : 'Unknown error';
+      } finally {
+        node.fieldsLoading = false;
+        layoutNodes(false);
+        draw();
+      }
+    }
+
+    function updateControlState() {
+      const hasSelectedSolution = !!(solutionSelect && solutionSelect.value && solutionSelect.value.trim().length > 0);
+      const hasNodes = nodes.length > 0;
+      const hasVisibleNodes = nodes.some(node => node.visible);
+      const canSelectAll = nodes.some(node => !node.included);
+      const canClearAll = nodes.some(node => node.included);
+
+      if (loadDiagramButton) {
+        loadDiagramButton.disabled = solutionsLoading || !hasSelectedSolution;
+      }
+
+      if (solutionSelect) {
+        solutionSelect.disabled = solutionsLoading;
+      }
+
+      if (fitButton) {
+        fitButton.disabled = !hasVisibleNodes;
+      }
+
+      if (resetLayoutButton) {
+        resetLayoutButton.disabled = !hasVisibleNodes;
+      }
+
+      if (saveDiagramButton) {
+        saveDiagramButton.disabled = !hasVisibleNodes;
+      }
+
+      if (search) {
+        search.disabled = !hasNodes;
+      }
+
+      if (selectAllEntitiesButton) {
+        selectAllEntitiesButton.disabled = !hasNodes || !canSelectAll;
+      }
+
+      if (clearAllEntitiesButton) {
+        clearAllEntitiesButton.disabled = !hasNodes || !canClearAll;
+      }
+    }
+
+    function applyFilter(text) {
+      runWithProgress('Refreshing diagram...', () => {
+        const filter = text.trim().toLowerCase();
+        state.searchText = filter;
+
+        for (const node of nodes) {
+          const entityKey = `${node.label} ${node.logicalName} ${node.schemaName}`.toLowerCase();
+          const entityMatch = !filter || entityKey.includes(filter);
+          const fieldMatches = (node.fieldsLoaded ? node.fields : []).filter(field => {
+            const fieldKey = `${field.displayName} ${field.logicalName} ${field.typeName}`.toLowerCase();
+            return filter && fieldKey.includes(filter);
+          });
+
+          node.visible = node.included && (entityMatch || fieldMatches.length > 0);
+          node.searchExpanded = filter.length > 0 && fieldMatches.length > 0;
+        }
+
+        renderEntityList();
+        layoutNodes(true);
+        draw();
+      });
+    }
+
+    async function loadSolutions() {
+      if (!solutionSelect) {
+        return;
+      }
+
+      solutionsLoading = true;
+      updateControlState();
+      setProgressVisible(true, 'Loading solutions...');
+
+      try {
+        const response = await fetch('/api/solutions', { method: 'GET' });
+        const payload = await response.json();
+        if (!payload.success) {
+          throw new Error(payload.error || 'Solution retrieval failed.');
+        }
+
+        const solutions = (Array.isArray(payload.solutions) ? payload.solutions : [])
+          .slice()
+          .sort((left, right) => {
+            const leftUnique = (left && left.uniqueName) ? String(left.uniqueName) : '';
+            const rightUnique = (right && right.uniqueName) ? String(right.uniqueName) : '';
+            const leftFriendly = (left && left.friendlyName) ? String(left.friendlyName) : '';
+            const rightFriendly = (right && right.friendlyName) ? String(right.friendlyName) : '';
+            const leftLabel = leftFriendly ? `${leftFriendly} (${leftUnique})` : leftUnique;
+            const rightLabel = rightFriendly ? `${rightFriendly} (${rightUnique})` : rightUnique;
+            return leftLabel.localeCompare(rightLabel, undefined, { sensitivity: 'base' });
+          });
+        solutionSelect.innerHTML = '';
+
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = '-- Select Solution --';
+        solutionSelect.appendChild(placeholder);
+
+        let matchedPreferred = false;
+        for (const solution of solutions) {
+          const uniqueName = (solution && solution.uniqueName) ? String(solution.uniqueName) : '';
+          if (!uniqueName) {
+            continue;
+          }
+
+          const option = document.createElement('option');
+          option.value = uniqueName;
+          const friendlyName = (solution && solution.friendlyName) ? String(solution.friendlyName) : '';
+          option.textContent = friendlyName ? `${friendlyName} (${uniqueName})` : uniqueName;
+          solutionSelect.appendChild(option);
+
+          if (preferredSolutionName && uniqueName.localeCompare(preferredSolutionName, undefined, { sensitivity: 'accent' }) === 0) {
+            matchedPreferred = true;
+          }
+        }
+
+        if (preferredSolutionName && matchedPreferred) {
+          solutionSelect.value = preferredSolutionName;
+        }
+      } catch (error) {
+        solutionSelect.innerHTML = '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = '-- Select Solution --';
+        solutionSelect.appendChild(placeholder);
+      } finally {
+        solutionsLoading = false;
+        setProgressVisible(false);
+        updateControlState();
+      }
     }
 
     function renderEntityList() {
@@ -435,7 +645,7 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
           }
 
           const entityKey = `${node.label} ${node.logicalName} ${node.schemaName}`.toLowerCase();
-          const fieldMatch = node.fields.some(field => (`${field.displayName} ${field.logicalName} ${field.typeName}`).toLowerCase().includes(filter));
+          const fieldMatch = node.fieldsLoaded && node.fields.some(field => (`${field.displayName} ${field.logicalName} ${field.typeName}`).toLowerCase().includes(filter));
           return entityKey.includes(filter) || fieldMatch;
         });
 
@@ -620,7 +830,7 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
       const url = URL.createObjectURL(svgBlob);
       const image = new Image();
 
-      image.onload = () => {
+      image.onload = async () => {
         const scaleFactor = 2;
         const canvas = document.createElement('canvas');
         canvas.width = exportWidth * scaleFactor;
@@ -631,11 +841,39 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
         context.fillRect(0, 0, exportWidth, exportHeight);
         context.drawImage(image, 0, 0, exportWidth, exportHeight);
 
-        const link = document.createElement('a');
         const safeName = (data.solution || 'diagram').replace(/[^a-z0-9-_]+/gi, '_');
-        link.download = `${safeName}_er-diagram.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!(blob instanceof Blob)) {
+          alert('Unable to export diagram as PNG.');
+          URL.revokeObjectURL(url);
+          return;
+        }
+
+        if (typeof window.showSaveFilePicker === 'function') {
+          try {
+            const handle = await window.showSaveFilePicker({
+              suggestedName: `${safeName}_er-diagram.png`,
+              types: [{ description: 'PNG Image', accept: { 'image/png': ['.png'] } }]
+            });
+            const writable = await handle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+          } catch (error) {
+            if (!error || error.name !== 'AbortError') {
+              const link = document.createElement('a');
+              link.download = `${safeName}_er-diagram.png`;
+              link.href = URL.createObjectURL(blob);
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+            }
+          }
+        } else {
+          const link = document.createElement('a');
+          link.download = `${safeName}_er-diagram.png`;
+          link.href = URL.createObjectURL(blob);
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+        }
 
         URL.revokeObjectURL(url);
       };
@@ -735,7 +973,7 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
       const line1 = createSvgElement('text', { x: '10', y: '16' });
       line1.textContent = node.label;
       const line2 = createSvgElement('text', { x: '10', y: '31' });
-      line2.textContent = `${node.logicalName} (${node.fields.length} fields)`;
+      line2.textContent = `${node.logicalName} (${node.fieldCount} fields)`;
 
       const toggle = createSvgElement('text', { x: String(node.width - 16), y: '20', class: 'toggle' });
       toggle.textContent = '+';
@@ -762,9 +1000,13 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
         draw();
       }
 
-      toggle.addEventListener('click', event => {
+      toggle.addEventListener('click', async event => {
         event.stopPropagation();
-        node.expanded = !node.expanded;
+        const nextExpanded = !node.expanded;
+        node.expanded = nextExpanded;
+        if (nextExpanded && !node.fieldsLoaded && !node.fieldsLoading) {
+          await ensureNodeFieldsLoaded(node);
+        }
         layoutNodes(false);
         draw();
       });
@@ -853,10 +1095,30 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
     }, { passive: false });
 
     search.addEventListener('input', () => applyFilter(search.value));
+    if (solutionSelect) {
+      solutionSelect.addEventListener('change', updateControlState);
+    }
+    window.addEventListener('beforeunload', () => {
+      if (!shouldShutdownOnUnload) {
+        return;
+      }
+
+      if (window.DataverseToolsTemplate && window.DataverseToolsTemplate.requestShutdown) {
+        window.DataverseToolsTemplate.requestShutdown('/api/shutdown', true);
+      }
+    });
+    if (loadForm) {
+      loadForm.addEventListener('submit', () => {
+        shouldShutdownOnUnload = false;
+        setProgressVisible(true, 'Loading entities and relationships...');
+      });
+    }
     fitButton.addEventListener('click', fitToScreen);
     resetLayoutButton.addEventListener('click', () => {
-      layoutNodes(true);
-      fitToScreen();
+      runWithProgress('Resetting layout...', () => {
+        layoutNodes(true);
+        fitToScreen();
+      });
     });
     saveDiagramButton.addEventListener('click', saveDiagram);
     selectAllEntitiesButton.addEventListener('click', () => {
@@ -871,8 +1133,31 @@ const templateConfig = window.DataverseToolsTemplateConfig || {};
       }
       applyFilter(search.value);
     });
+    if (closeButton) {
+      closeButton.addEventListener('click', async () => {
+        shouldShutdownOnUnload = false;
+        let shutdownRequested = false;
+        if (window.DataverseToolsTemplateUi) {
+          await window.DataverseToolsTemplateUi.shutdownAndClose('/api/shutdown');
+          shutdownRequested = true;
+        }
 
-    layoutNodes(true);
-    renderEntityList();
-    fitToScreen();
-    draw();
+        if (!shutdownRequested && window.DataverseToolsTemplate && window.DataverseToolsTemplate.requestShutdown) {
+          await window.DataverseToolsTemplate.requestShutdown('/api/shutdown', false);
+        }
+
+        window.close();
+        window.open('', '_self');
+        window.close();
+        window.location.replace('about:blank');
+      });
+    }
+
+    runWithProgress('Building ER diagram...', () => {
+      layoutNodes(true);
+      renderEntityList();
+      fitToScreen();
+      draw();
+    });
+    updateControlState();
+    loadSolutions();

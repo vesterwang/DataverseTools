@@ -13,8 +13,11 @@ public class ErDiagramTemplateTests
         Assert.Contains("id=\"entityList\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"fit\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"saveDiagram\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"closeButton\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"progressContainer\"", html, StringComparison.Ordinal);
         Assert.Contains("ErDiagramTemplate.js", html, StringComparison.Ordinal);
         Assert.Contains("TemplateJsHelpers.js", html, StringComparison.Ordinal);
+        Assert.Contains("TemplateUiRuntime.js", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -46,13 +49,14 @@ public class ErDiagramTemplateTests
             Assert.Equal(outputPath, resultPath);
             Assert.True(File.Exists(outputPath));
             Assert.True(File.Exists(Path.Combine(outputDirectory, "ErDiagramTemplate.js")));
+            Assert.True(File.Exists(Path.Combine(outputDirectory, "TemplateUiRuntime.js")));
 
             var html = File.ReadAllText(outputPath);
             Assert.Contains("ER Diagram - contoso_core", html, StringComparison.Ordinal);
-            Assert.Contains("Solution: <strong>contoso_core</strong>", html, StringComparison.Ordinal);
-            Assert.Contains("Environment: <strong>dev</strong>", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("Solution: <strong id=\"activeSolution\">", html, StringComparison.Ordinal);
+            Assert.Contains("Environment: <strong>dev</strong> | URL: <em>&lt;url unavailable&gt;</em>", html, StringComparison.Ordinal);
             Assert.DoesNotContain("{{SOLUTION_NAME}}", html, StringComparison.Ordinal);
-            Assert.DoesNotContain("{{ENVIRONMENT_NAME}}", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("{{ENVIRONMENT_INFO_HTML}}", html, StringComparison.Ordinal);
             Assert.DoesNotContain("{{DATA_JSON}}", html, StringComparison.Ordinal);
         }
         finally

@@ -414,24 +414,24 @@ Example:
 Compare-Metadata -Object entity -Name account -Source dev -Target test
 ```
 
-## ER Diagram Generation
+## ER Diagram Viewer
 
-Generate an interactive HTML entity relationship diagram for entities and relationships included in one solution.
-The generated diagram uses a star/radial layout, supports zoom/pan, drag-to-rearrange entities, expand/collapse per entity to inspect fields, search by entity name or field name, `Reset Layout`, and `Save Diagram` to export the current view as PNG.
+Open an interactive HTML entity relationship diagram for entities and relationships included in one solution.
+The viewer uses a star/radial layout, supports zoom/pan, drag-to-rearrange entities, and lazy loading to improve initial performance: solutions are loaded on-demand when the page opens, and entity fields are loaded only when an entity is expanded. It supports search by entity name or loaded field name, `Reset Layout`, and `Export Diagram` to export the current view as PNG with a save-file picker.
+The header includes environment name + URL. The top control bar includes solution selection and actions (`Load Diagram`, `Fit to Screen`, `Reset Layout`, `Export Diagram`, `Close`). The bottom workspace is split into an entity list pane (left: filter/search/select controls) and a diagram pane (right) with a loading/progress indicator while data and layout are prepared.
 
 Usage:
 
 ```text
-Generate-ErDiagram -Solution <solutionUniqueName> [-Path <htmlPath>] [-ShowRelationshipLabels <true|false>]
+Open-ErDiagramViewer
 ```
 
-`-ShowRelationshipLabels` is optional and defaults to `false`.
+Use the UI to select the solution and toggle relationship labels before loading the diagram.
 
 Example:
 
 ```text
-Generate-ErDiagram -Solution contoso_core -Path .\solutions\dev\contoso_core\er-diagram.html
-Generate-ErDiagram -Solution contoso_core -ShowRelationshipLabels true
+Open-ErDiagramViewer
 ```
 
 ## Solution Management
