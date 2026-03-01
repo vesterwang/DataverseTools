@@ -32,6 +32,14 @@ internal static class TemplateTestReflectionHelper
         method!.Invoke(null, [outputDirectory]);
     }
 
+    public static void WriteAssets(string outputDirectory, params string[] fileNames)
+    {
+        var rendererType = GetRendererType();
+        var method = rendererType.GetMethod("WriteAssets", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        method!.Invoke(null, [outputDirectory, fileNames]);
+    }
+
     public static Type GetCoreType(string fullName)
     {
         var type = typeof(OpenFastSearchCommand).Assembly.GetType(fullName);

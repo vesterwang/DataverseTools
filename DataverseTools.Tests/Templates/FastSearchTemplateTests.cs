@@ -16,7 +16,9 @@ public class FastSearchTemplateTests
         Assert.Contains("id=\"metadataStatus\"", html, StringComparison.Ordinal);
         Assert.Contains("Metadata is still loading", html, StringComparison.Ordinal);
         Assert.Contains("id=\"resultsTable\"", html, StringComparison.Ordinal);
-        Assert.Contains("initializeQueryCollapse", html, StringComparison.Ordinal);
+        Assert.Contains("FastSearchTemplate.js", html, StringComparison.Ordinal);
+        Assert.Contains("QueryCollapse.js", html, StringComparison.Ordinal);
+        Assert.Contains("TemplateUiRuntime.js", html, StringComparison.Ordinal);
         Assert.Contains("TemplateJsHelpers.js", html, StringComparison.Ordinal);
     }
 

@@ -59,9 +59,11 @@ internal sealed class SolutionErDiagramHtmlWriter
         };
 
         var dataJson = JsonSerializer.Serialize(payload, serializerOptions);
+        var encodedEnvironmentName = HtmlEncode(environmentName);
+        var environmentInfoHtml = $"Environment: <strong>{encodedEnvironmentName}</strong> | URL: <em>&lt;url unavailable&gt;</em>";
         var html = HtmlTemplateRenderer.Render("ErDiagramTemplate.html")
             .Replace("{{SOLUTION_NAME}}", HtmlEncode(solutionName), StringComparison.Ordinal)
-            .Replace("{{ENVIRONMENT_NAME}}", HtmlEncode(environmentName), StringComparison.Ordinal)
+            .Replace("{{ENVIRONMENT_INFO_HTML}}", environmentInfoHtml, StringComparison.Ordinal)
             .Replace("{{DATA_JSON}}", dataJson, StringComparison.Ordinal);
 
         var outputDirectory = Path.GetDirectoryName(outputPath);
@@ -70,7 +72,13 @@ internal sealed class SolutionErDiagramHtmlWriter
             outputDirectory = Directory.GetCurrentDirectory();
         }
 
-        HtmlTemplateRenderer.WriteSharedAssets(outputDirectory);
+        HtmlTemplateRenderer.WriteAssets(
+            outputDirectory,
+            "SharedStyles.css",
+            "SharedScripts.js",
+            "TemplateJsHelpers.js",
+            "TemplateUiRuntime.js",
+            "ErDiagramTemplate.js");
         File.WriteAllText(outputPath, html);
         return outputPath;
     }

@@ -148,23 +148,9 @@ public sealed class OpenSecurityRoleMatrixCommand : IToolCommand
             }
 
             if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
-                && path.Equals("/SharedStyles.css", StringComparison.OrdinalIgnoreCase))
+                && HtmlTemplateRenderer.TryGetTemplateAsset(path, out var contentType, out var content))
             {
-                await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetSharedStyles(), "text/css; charset=utf-8", HttpStatusCode.OK);
-                return false;
-            }
-
-            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
-                && path.Equals("/SharedScripts.js", StringComparison.OrdinalIgnoreCase))
-            {
-                await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetSharedScripts(), "application/javascript; charset=utf-8", HttpStatusCode.OK);
-                return false;
-            }
-
-            if (context.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
-                && path.Equals("/TemplateJsHelpers.js", StringComparison.OrdinalIgnoreCase))
-            {
-                await TryWriteTextAsync(context.Response, HtmlTemplateRenderer.GetTemplateJsHelpers(), "application/javascript; charset=utf-8", HttpStatusCode.OK);
+                await TryWriteTextAsync(context.Response, content, contentType, HttpStatusCode.OK);
                 return false;
             }
 

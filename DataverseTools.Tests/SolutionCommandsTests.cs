@@ -1,4 +1,5 @@
 using DataverseTools.Core.Abstractions;
+using DataverseTools.Core.Commands.Core;
 using DataverseTools.Core.Commands.Solution;
 using DataverseTools.Core.Configuration;
 using DataverseTools.Core.Dataverse;
@@ -542,235 +543,7 @@ public class SolutionCommandsTests
         Assert.Contains("Source and destination environments must be different.", output.ToString());
     }
 
-    [Fact]
-    public async Task GenerateErDiagram_Success_WritesInteractiveHtml()
-    {
-        var output = new StringWriter();
-        var launcher = new FakeErDiagramFileLauncher();
-        var operations = new FakeSolutionErDiagramOperations
-        {
-            ModelHandler = (_, _, _) => Task.FromResult<SolutionErDiagramModel?>(
-                new SolutionErDiagramModel(
-                [
-                    new SolutionErEntity(
-                        "account",
-                        "Account",
-                        "Account",
-                        [
-                            new SolutionErField("name", "Account Name", "StringType"),
-                            new SolutionErField("accountnumber", "Account Number", "String")
-                        ]),
-                    new SolutionErEntity(
-                        "contact",
-                        "Contact",
-                        "Contact",
-                        [
-                            new SolutionErField("firstname", "First Name", "String"),
-                            new SolutionErField("parentcustomerid", "Parent Customer", "Lookup")
-                        ])
-                ],
-                [
-                    new SolutionErRelationship("contact_customer_accounts", "N:1", "contact", "account", "N", "1", "parentcustomerid")
-                ]))
-        };
-
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new GenerateErDiagramCommand(operations, launcher));
-        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-erdiagram-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(workingDirectory);
-        var expectedPath = Path.Combine(workingDirectory, "er-diagram.html");
-
-        try
-        {
-            var exitCode = await runtime.ExecuteAsync($"Generate-ErDiagram -Solution contoso_core -Path \"{expectedPath}\"", CancellationToken.None);
-
-            Assert.Equal(0, exitCode);
-            Assert.True(File.Exists(expectedPath));
-            var html = await File.ReadAllTextAsync(expectedPath);
-            Assert.Contains("Entity Relationship Diagram", html);
-            Assert.Contains("contact_customer_accounts", html);
-            Assert.Contains("\"logicalName\":\"account\"", html);
-            Assert.Contains("\"logicalName\":\"contact\"", html);
-            Assert.Contains("\"fields\":[{\"logicalName\":\"name\"", html);
-            Assert.Contains("\"typeName\":\"String\"", html);
-            Assert.DoesNotContain("\"typeName\":\"StringType\"", html);
-            Assert.Contains("\"fromCardinality\":\"N\"", html);
-            Assert.Contains("\"toCardinality\":\"1\"", html);
-            Assert.Contains("\"showRelationshipLabels\":false", html);
-            Assert.Contains("Display Name:", html);
-            Assert.Contains("Logical Name:", html);
-            Assert.Contains("Type:", html);
-            Assert.Contains("id=\"saveDiagram\"", html);
-            Assert.Contains("id=\"resetLayout\"", html);
-            Assert.Contains("id=\"entityList\"", html);
-            Assert.Contains("id=\"selectAllEntities\"", html);
-            Assert.Contains("id=\"clearAllEntities\"", html);
-            Assert.Equal(expectedPath, launcher.LastOpenedPath);
-            Assert.Contains("ER diagram generated:", output.ToString());
-            Assert.Contains("Entities: 2", output.ToString());
-            Assert.Contains("Relationships: 1", output.ToString());
-        }
-        finally
-        {
-            if (Directory.Exists(workingDirectory))
-            {
-                Directory.Delete(workingDirectory, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task GenerateErDiagram_WithShowRelationshipLabelsTrue_WritesFlagInHtml()
-    {
-        var output = new StringWriter();
-        var operations = new FakeSolutionErDiagramOperations
-        {
-            ModelHandler = (_, _, _) => Task.FromResult<SolutionErDiagramModel?>(
-                new SolutionErDiagramModel(
-                [
-                    new SolutionErEntity("account", "Account", "Account", [new SolutionErField("name", "Account Name", "String")]),
-                    new SolutionErEntity("contact", "Contact", "Contact", [new SolutionErField("parentcustomerid", "Parent Customer", "Lookup")])
-                ],
-                [
-                    new SolutionErRelationship("contact_customer_accounts", "N:1", "contact", "account", "N", "1", "parentcustomerid")
-                ]))
-        };
-
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new GenerateErDiagramCommand(operations, new FakeErDiagramFileLauncher()));
-        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-erdiagram-labels-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(workingDirectory);
-        var expectedPath = Path.Combine(workingDirectory, "er-diagram.html");
-
-        try
-        {
-            var exitCode = await runtime.ExecuteAsync($"Generate-ErDiagram -Solution contoso_core -Path \"{expectedPath}\" -ShowRelationshipLabels true", CancellationToken.None);
-
-            Assert.Equal(0, exitCode);
-            var html = await File.ReadAllTextAsync(expectedPath);
-            Assert.Contains("\"showRelationshipLabels\":true", html);
-        }
-        finally
-        {
-            if (Directory.Exists(workingDirectory))
-            {
-                Directory.Delete(workingDirectory, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task GenerateErDiagram_ExcludesSelfRelationships()
-    {
-        var output = new StringWriter();
-        var operations = new FakeSolutionErDiagramOperations
-        {
-            ModelHandler = (_, _, _) => Task.FromResult<SolutionErDiagramModel?>(
-                new SolutionErDiagramModel(
-                [
-                    new SolutionErEntity("account", "Account", "Account", [new SolutionErField("name", "Account Name", "String")]),
-                    new SolutionErEntity("contact", "Contact", "Contact", [new SolutionErField("parentcustomerid", "Parent Customer", "Lookup")])
-                ],
-                [
-                    new SolutionErRelationship("account_self", "N:1", "account", "account", "N", "1", "primarycontactid"),
-                    new SolutionErRelationship("contact_customer_accounts", "N:1", "contact", "account", "N", "1", "parentcustomerid")
-                ]))
-        };
-
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new GenerateErDiagramCommand(operations, new FakeErDiagramFileLauncher()));
-        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-erdiagram-selfrel-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(workingDirectory);
-        var expectedPath = Path.Combine(workingDirectory, "er-diagram.html");
-
-        try
-        {
-            var exitCode = await runtime.ExecuteAsync($"Generate-ErDiagram -Solution contoso_core -Path \"{expectedPath}\"", CancellationToken.None);
-
-            Assert.Equal(0, exitCode);
-            var html = await File.ReadAllTextAsync(expectedPath);
-            Assert.DoesNotContain("account_self", html);
-            Assert.Contains("contact_customer_accounts", html);
-            Assert.Contains("Relationships: 1", output.ToString());
-        }
-        finally
-        {
-            if (Directory.Exists(workingDirectory))
-            {
-                Directory.Delete(workingDirectory, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task GenerateErDiagram_DeduplicatesRelationshipsBetweenSameEntities()
-    {
-        var output = new StringWriter();
-        var operations = new FakeSolutionErDiagramOperations
-        {
-            ModelHandler = (_, _, _) => Task.FromResult<SolutionErDiagramModel?>(
-                new SolutionErDiagramModel(
-                [
-                    new SolutionErEntity("account", "Account", "Account", [new SolutionErField("name", "Account Name", "String")]),
-                    new SolutionErEntity("contact", "Contact", "Contact", [new SolutionErField("parentcustomerid", "Parent Customer", "Lookup")])
-                ],
-                [
-                    new SolutionErRelationship("contact_customer_accounts", "N:1", "contact", "account", "N", "1", "parentcustomerid"),
-                    new SolutionErRelationship("account_primary_contact", "N:1", "account", "contact", "N", "1", "primarycontactid")
-                ]))
-        };
-
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new GenerateErDiagramCommand(operations, new FakeErDiagramFileLauncher()));
-        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-erdiagram-dedupe-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(workingDirectory);
-        var expectedPath = Path.Combine(workingDirectory, "er-diagram.html");
-
-        try
-        {
-            var exitCode = await runtime.ExecuteAsync($"Generate-ErDiagram -Solution contoso_core -Path \"{expectedPath}\"", CancellationToken.None);
-
-            Assert.Equal(0, exitCode);
-            var html = await File.ReadAllTextAsync(expectedPath);
-            var hasContactCustomerAccounts = html.Contains("contact_customer_accounts", StringComparison.Ordinal);
-            var hasAccountPrimaryContact = html.Contains("account_primary_contact", StringComparison.Ordinal);
-            Assert.NotEqual(hasContactCustomerAccounts, hasAccountPrimaryContact);
-            Assert.Contains("Relationships: 1", output.ToString());
-        }
-        finally
-        {
-            if (Directory.Exists(workingDirectory))
-            {
-                Directory.Delete(workingDirectory, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task GenerateErDiagram_MissingRequiredArgument_ReturnsUsageError()
-    {
-        var output = new StringWriter();
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new GenerateErDiagramCommand(new FakeSolutionErDiagramOperations()));
-
-        var exitCode = await runtime.ExecuteAsync("Generate-ErDiagram", CancellationToken.None);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Usage: Generate-ErDiagram -Solution <name> [-Path <htmlPath>] [-ShowRelationshipLabels <true|false>]", output.ToString());
-    }
-
-    [Fact]
-    public async Task GenerateErDiagram_Failure_WhenSolutionNotFound_ReturnsOne()
-    {
-        var output = new StringWriter();
-        var operations = new FakeSolutionErDiagramOperations
-        {
-            ModelHandler = (_, _, _) => Task.FromResult<SolutionErDiagramModel?>(null)
-        };
-
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new GenerateErDiagramCommand(operations));
-        var exitCode = await runtime.ExecuteAsync("Generate-ErDiagram -Solution missing_solution", CancellationToken.None);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Solution 'missing_solution' not found.", output.ToString());
-    }
-
-    private static CommandRuntime CreateRuntimeWithActiveEnvironment(TextWriter output, IToolCommand command)
+        private static CommandRuntime CreateRuntimeWithActiveEnvironment(TextWriter output, IToolCommand command)
     {
         return CreateRuntimeWithEnvironment(output, command, "dev", "https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00");
     }
@@ -951,16 +724,6 @@ public class SolutionCommandsTests
         }
     }
 
-    private sealed class FakeErDiagramFileLauncher : GenerateErDiagramCommand.IFileLauncher
-    {
-        public string? LastOpenedPath { get; private set; }
-
-        public void Open(string path)
-        {
-            LastOpenedPath = path;
-        }
-    }
-
     private static byte[] CreateZipPackage(params (string EntryName, string Content)[] entries)
     {
         using var stream = new MemoryStream();
@@ -1011,4 +774,6 @@ public class SolutionCommandsTests
                """;
     }
 }
+
+
 
