@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const helpers = require("../../DataverseTools.Core/Commands/Templates/TemplateJsHelpers.js");
+const helpers = require("../../Templates/js/TemplateJsHelpers.js");
 
 test("FastSearch: getActiveSources extracts tables and aliases", () => {
   const query = "FROM account a INNER JOIN contact c ON c.parentcustomerid = a.accountid SELECT a.name";

@@ -1,0 +1,140 @@
+/* =========================
+   ComponentIndexTemplate
+   ========================= */
+
+.dvt-component-index main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.dvt-component-index h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.dvt-component-index p {
+  margin: 0 0 20px;
+  color: var(--dvt-muted);
+}
+
+.dvt-component-index .summary {
+  margin-bottom: 16px;
+}
+
+.dvt-component-index .summary dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 14px;
+}
+
+.dvt-component-index .summary dt {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dvt-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.dvt-component-index .summary dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+
+.dvt-component-index .summary dd.url {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.dvt-component-index nav {
+  margin-bottom: 16px;
+}
+
+.dvt-component-index nav ul {
+  margin: 0;
+  padding-left: 18px;
+  columns: 2;
+  column-gap: 24px;
+}
+
+.dvt-component-index nav li {
+  margin: 4px 0;
+}
+
+.dvt-component-index section.component-section {
+  margin-bottom: 14px;
+  padding: 16px;
+}
+
+.dvt-component-index h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.dvt-component-index th,
+.dvt-component-index td {
+  border-bottom: 1px solid #e5edf6;
+  padding: 8px 6px;
+  font-size: 14px;
+}
+
+.dvt-component-index th {
+  color: #374151;
+  font-weight: 600;
+}
+
+.dvt-component-index tr:last-child td {
+  border-bottom: none;
+}
+
+.dvt-component-index a {
+  text-decoration: none;
+}
+
+.dvt-component-index a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .dvt-component-index nav ul {
+    columns: 1;
+  }
+
+  .dvt-component-index table,
+  .dvt-component-index thead,
+  .dvt-component-index tbody,
+  .dvt-component-index th,
+  .dvt-component-index td,
+  .dvt-component-index tr {
+    display: block;
+  }
+
+  .dvt-component-index th {
+    display: none;
+  }
+
+  .dvt-component-index td {
+    border: none;
+    padding: 6px 0;
+  }
+
+  .dvt-component-index td::before {
+    display: inline-block;
+    min-width: 110px;
+    font-weight: 600;
+    color: #374151;
+  }
+
+  .dvt-component-index td.name::before {
+    content: "Name";
+  }
+
+  .dvt-component-index td.path::before {
+    content: "Path";
+  }
+
+  .dvt-component-index td.links::before {
+    content: "Links";
+  }
+}

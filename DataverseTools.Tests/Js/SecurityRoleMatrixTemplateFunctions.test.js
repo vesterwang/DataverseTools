@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const helpers = require("../../DataverseTools.Core/Commands/Templates/TemplateJsHelpers.js");
+const helpers = require("../../Templates/js/TemplateJsHelpers.js");
 
 test("SecurityRoleMatrix: tokens normalizes and splits search input", () => {
   const tokens = helpers.tokens("  sales   manager ");

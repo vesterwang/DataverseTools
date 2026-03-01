@@ -39,14 +39,14 @@ ORDER BY createdon DESC`
         {
             name: "Account updates",
             query: `FROM audit
-SELECT createdon, operation, action, userid
+SELECT createdon, action, userid
 WHERE objecttypecode = 'account'
 ORDER BY createdon DESC`
         },
         {
             name: "Recent user events",
             query: `FROM audit
-SELECT createdon, operation, action, objectid
+SELECT createdon, action, objectid
 WHERE userid <> NULL
 ORDER BY createdon DESC`
         },
@@ -121,7 +121,7 @@ ORDER BY createdon DESC`
     DataverseToolsTemplateUi.registerBeforeUnloadShutdown("/api/shutdown");
 
     async function initializeMetadata() {
-      setMetadataStatus("Metadata is still loading...");
+      setMetadataStatus("Metadata is still loading (intellisense partially available)...");
       try {
         const response = await fetch('/api/metadata', { method: 'GET' });
         const data = await response.json();

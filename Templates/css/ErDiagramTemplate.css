@@ -1,0 +1,284 @@
+/* =========================
+   ErDiagramTemplate
+   ========================= */
+
+.dvt-er-diagram .layout {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 12px;
+  height: 100vh;
+  padding: 14px;
+}
+
+.dvt-er-diagram .er-header h1 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+
+.dvt-er-diagram .er-header .muted {
+  font-size: 0.9rem;
+}
+
+.dvt-er-diagram .er-toolbar {
+  padding: 12px;
+  background: #ffffffd9;
+}
+
+.dvt-er-diagram .stats {
+  margin-top: 10px;
+  font-size: 0.9rem;
+}
+
+.dvt-er-diagram .er-toolbar-row {
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dvt-er-diagram #solutionSelect {
+  width: min(360px, 100%);
+  max-width: 360px;
+}
+
+.dvt-er-diagram .er-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.dvt-er-diagram .er-toggle input {
+  margin: 0;
+}
+
+.dvt-er-diagram .er-toolbar-row button {
+  width: auto;
+  min-width: 112px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.dvt-er-diagram .workspace {
+  display: grid;
+  grid-template-columns: minmax(180px, 18%) 1fr;
+  gap: 12px;
+  min-height: 0;
+}
+
+.dvt-er-diagram .entity-pane {
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dvt-er-diagram .entity-filter {
+  margin-top: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--dvt-line);
+  border-radius: 8px;
+  padding: 6px;
+  background: #ffffffc7;
+}
+
+.dvt-er-diagram .entity-filter h2 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.dvt-er-diagram .entity-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.dvt-er-diagram .entity-actions button {
+  flex: 1;
+  padding: 5px 7px;
+  font-size: 0.78rem;
+}
+
+.dvt-er-diagram .entity-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+
+.dvt-er-diagram .entity-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+
+.dvt-er-diagram .entity-item input {
+  margin: 0;
+}
+
+.dvt-er-diagram .entity-item .name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dvt-er-diagram .entity-empty {
+  font-size: 0.8rem;
+  color: var(--dvt-muted);
+}
+
+.dvt-er-diagram .diagram-wrap {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.dvt-er-diagram svg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #f7f7f7;
+}
+
+.dvt-er-diagram #progressContainer {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 2;
+  border: 1px solid var(--dvt-line);
+  border-radius: 10px;
+  background: #fffffff2;
+  padding: 10px 12px;
+  box-shadow: var(--dvt-shadow);
+  display: none;
+}
+
+.dvt-er-diagram #progressTrack {
+  width: 100%;
+  height: 6px;
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.dvt-er-diagram #progressBar {
+  width: 35%;
+  height: 100%;
+  background: #2563eb;
+  border-radius: 999px;
+  animation: dvtErProgressSlide 1s ease-in-out infinite;
+}
+
+.dvt-er-diagram #progressText {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.dvt-er-diagram .node rect {
+  fill: #ffffff;
+  stroke: #2a5aa5;
+  stroke-width: 1.3;
+  rx: 7;
+  ry: 7;
+}
+
+.dvt-er-diagram .node .header {
+  fill: #e9f1fe;
+  stroke: #2a5aa5;
+  stroke-width: 1.3;
+}
+
+.dvt-er-diagram .node text {
+  font-size: 12px;
+  fill: #0d1b2a;
+  user-select: none;
+}
+
+.dvt-er-diagram .node.selected rect {
+  stroke: #ca6702;
+  stroke-width: 2.4;
+}
+
+.dvt-er-diagram .node .toggle {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.dvt-er-diagram .node .field {
+  font-size: 11px;
+  fill: #334155;
+}
+
+.dvt-er-diagram .node .field.match {
+  fill: #b45309;
+  font-weight: 600;
+}
+
+.dvt-er-diagram .edge {
+  stroke: #5c677d;
+  stroke-width: 1.4;
+}
+
+.dvt-er-diagram .edge.nn {
+  stroke-dasharray: 6 4;
+}
+
+.dvt-er-diagram .edge-label {
+  font-size: 10px;
+  fill: #3a3a3a;
+}
+
+.dvt-er-diagram .card-label {
+  font-size: 11px;
+  fill: #1f2937;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #f7f7f7;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dvt-er-diagram .help {
+  margin-top: 12px;
+  font-size: 0.8rem;
+  color: var(--dvt-muted);
+}
+
+@keyframes dvtErProgressSlide {
+  0% {
+    transform: translateX(-110%);
+  }
+
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (max-width: 900px) {
+  .dvt-er-diagram #solutionSelect {
+    max-width: 100%;
+  }
+
+  .dvt-er-diagram .workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(180px, 36%) 1fr;
+  }
+
+  .dvt-er-diagram .er-toolbar-row button {
+    min-width: 0;
+  }
+
+  .dvt-er-diagram svg {
+    min-height: 280px;
+  }
+}
