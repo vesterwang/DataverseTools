@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const queryCollapse = require("../../DataverseTools.Core/Commands/Templates/QueryCollapse.js");
+const queryCollapse = require("../../Templates/js/QueryCollapse.js");
 
 function createButton() {
   const handlers = {};

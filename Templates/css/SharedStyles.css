@@ -1,3 +1,8 @@
+/* =========================
+   SharedStyles.css
+   Common styles shared across all templates
+   ========================= */
+
 :root {
   color-scheme: light;
   --dvt-bg: #eef3f7;
@@ -104,7 +109,6 @@ button.dvt-close-button:hover {
 
 .metadata-load-status {
   margin-top: 6px;
-  min-height: 18px;
 }
 
 .summary-grid {

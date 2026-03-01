@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const runtime = require("../../DataverseTools.Core/Commands/Templates/TemplateUiRuntime.js");
+const runtime = require("../../Templates/js/TemplateUiRuntime.js");
 
 test("TemplateUiRuntime: registerBeforeUnloadShutdown delegates to shared shutdown helper", async () => {
   let beforeUnloadHandler = null;

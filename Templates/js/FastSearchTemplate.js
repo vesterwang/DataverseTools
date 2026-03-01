@@ -240,7 +240,7 @@ GROUP BY a.name`
     }
 
     async function initializeMetadata() {
-      setMetadataStatus('Metadata is still loading...');
+      setMetadataStatus('Metadata is still loading (intellisense partially available)...');
       try {
         const response = await fetch('/api/metadata', { method: 'GET' });
         const data = await response.json();

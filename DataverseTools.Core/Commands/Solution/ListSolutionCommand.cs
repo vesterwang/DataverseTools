@@ -51,7 +51,7 @@ public sealed class ListSolutionCommand : IToolCommand
             return 0;
         }
 
-        foreach (var solution in solutions)
+        foreach (var solution in solutions.OrderBy(s => s.UniqueName, StringComparer.OrdinalIgnoreCase))
         {
             var type = solution.IsManaged ? "Managed" : "Unmanaged";
             var visibility = solution.IsVisible ? "Visible" : "Hidden";

@@ -12,9 +12,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Commands\Templates\*.html" />
-    <EmbeddedResource Include="Commands\Templates\*.css" />
-    <EmbeddedResource Include="Commands\Templates\*.js" />
+    <EmbeddedResource Include="..\Templates\*.html" />
+    <EmbeddedResource Include="..\Templates\css\*.css" />
+    <EmbeddedResource Include="..\Templates\js\*.js" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,198 @@
+/* =========================
+   FastSearchTemplate
+   ========================= */
+
+.dvt-fastsearch #queryPanel {
+  position: relative;
+  border: 1px solid #d8e2ee;
+  border-radius: 8px;
+  background: #f8fbff;
+  padding: 8px 10px 10px;
+}
+
+.dvt-fastsearch .query-collapse-button {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.dvt-fastsearch .query-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding-right: 40px;
+}
+
+.dvt-fastsearch .editor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dvt-fastsearch #queryEditor {
+  height: 160px;
+  border: 1px solid var(--dvt-line);
+  border-radius: 6px;
+  overflow: visible;
+}
+
+.dvt-fastsearch #query {
+  display: none;
+  width: 100%;
+  min-height: 160px;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  border: 1px solid var(--dvt-line);
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.dvt-fastsearch .editor-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dvt-fastsearch #exampleQuerySelect {
+  width: min(320px, 100%);
+}
+
+.dvt-fastsearch #queryFileStatus {
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--dvt-accent);
+}
+
+.dvt-fastsearch .toolbar-row {
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #d8e2ee;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+
+.dvt-fastsearch .pagination-row {
+  display: none;
+  border-top: 1px solid var(--dvt-line);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.dvt-fastsearch .pagination-row .row {
+  margin-top: 0;
+}
+
+.dvt-fastsearch .pagination-row input[type=number] {
+  width: 90px;
+}
+
+.dvt-fastsearch #meta {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.dvt-fastsearch #progressContainer {
+  margin-top: 10px;
+  display: none;
+  padding: 10px;
+  background: var(--dvt-panel);
+  border: 1px solid var(--dvt-line);
+  border-radius: 8px;
+}
+
+.dvt-fastsearch #progressTrack {
+  height: 8px;
+  background: #e2e8f0;
+  border: 1px solid var(--dvt-line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.dvt-fastsearch #progressBar {
+  width: 35%;
+  height: 100%;
+  background: #0f5cc0;
+  transition: width 0.2s;
+  border-radius: 999px;
+}
+
+.dvt-fastsearch #progressText {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--dvt-muted);
+}
+
+.dvt-fastsearch .table-wrapper {
+  margin-top: 12px;
+  background: var(--dvt-panel);
+  border: 1px solid var(--dvt-line);
+  border-radius: 8px;
+  overflow: auto;
+}
+
+.dvt-fastsearch table {
+  background: white;
+  border-spacing: 0;
+}
+
+.dvt-fastsearch table th,
+.dvt-fastsearch table td {
+  padding: 8px 10px;
+  font-size: 12px;
+  vertical-align: top;
+}
+
+.dvt-fastsearch th {
+  background: #f1f5f9;
+  border-bottom: 2px solid var(--dvt-line);
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.dvt-fastsearch tbody tr:hover {
+  background: #f8fbff;
+}
+
+.dvt-fastsearch tbody td {
+  border-bottom: 1px solid #e8eef5;
+}
+
+.dvt-fastsearch tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.dvt-fastsearch .link-cell {
+  text-align: center;
+}
+
+.dvt-fastsearch .link-cell a {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 11px;
+  border: 1px solid var(--dvt-line);
+  background: #fafbfc;
+}
+
+.dvt-fastsearch .link-cell a:hover {
+  background: #f1f6fb;
+  border-color: var(--dvt-accent);
+}
+
+@media (max-width: 800px) {
+  .dvt-fastsearch .query-row {
+    grid-template-columns: 1fr;
+  }
+}

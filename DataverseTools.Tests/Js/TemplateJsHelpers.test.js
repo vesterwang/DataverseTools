@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const helpers = require("../../DataverseTools.Core/Commands/Templates/TemplateJsHelpers.js");
+const helpers = require("../../Templates/js/TemplateJsHelpers.js");
 
 test("TemplateJsHelpers: escapeHtml escapes special characters", () => {
   const escaped = helpers.escapeHtml(`<tag attr="x">Tom & 'Jerry'</tag>`);
