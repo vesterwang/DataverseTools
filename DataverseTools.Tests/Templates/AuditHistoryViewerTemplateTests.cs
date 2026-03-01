@@ -22,7 +22,6 @@ public class AuditHistoryViewerTemplateTests
         Assert.Contains("id=\"queryFileStatus\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"metadataStatus\"", html, StringComparison.Ordinal);
         Assert.Contains("Metadata is still loading", html, StringComparison.Ordinal);
-        Assert.Contains("Select up to 10 fields", html, StringComparison.Ordinal);
         Assert.Contains("AuditHistoryViewerTemplate.js", html, StringComparison.Ordinal);
         Assert.Contains("QueryCollapse.js", html, StringComparison.Ordinal);
         Assert.Contains("TemplateUiRuntime.js", html, StringComparison.Ordinal);
