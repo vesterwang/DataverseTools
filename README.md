@@ -628,19 +628,30 @@ dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.P
 
 ```csharp
 using DataverseTools.Core.Runtime;
+using Microsoft.PowerPlatform.Dataverse.Client;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
 
 namespace DataverseTools.Plugin.MyTools.Commands;
 
 public sealed class GetPluginHealthCommand : IToolCommand
 {
     public string Name => "Get-PluginHealth";
-    public string Description => "Checks plugin wiring and active environment selection.";
-    public string Usage => "Usage: Get-PluginHealth";
+    public string Description => "Checks plugin wiring, environment connectivity, and optionally queries a specific entity.";
+    public string Usage => "Usage: Get-PluginHealth -EntityName <logicalName> [-IncludeInactive <true|false>]";
     public bool SuppressProgressIndicator => false;  // Show progress for long operations (default)
     public bool RequiresActiveEnvironment => true;   // Command needs an environment connection (default)
 
+    [CommandArgument("EntityName", Required = true)]
+    [CommandArgument("IncludeInactive", ValueType = typeof(bool))]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
+        // Get required argument
+        arguments.TryGetValue<string>(out var entityName, "EntityName");
+
+        // Get optional argument with default value
+        var includeInactive = arguments.TryGetValue<bool>(out var includeInactiveValue, "IncludeInactive") && includeInactiveValue;
+
         var environment = context.GetActiveEnvironment();
         if (environment is null)
         {
@@ -649,6 +660,26 @@ public sealed class GetPluginHealthCommand : IToolCommand
         }
 
         await context.Output.WriteLineAsync($"Plugin healthy. Active environment: {environment.Name}");
+
+        // Connect to Dataverse and query using LINQ
+        ServiceClient connection = await context.GetOrCreateConnectionAsync(cancellationToken);
+        var serviceContext = new OrganizationServiceContext(connection);
+        
+        var query = from entity in serviceContext.CreateQuery(entityName)
+                    orderby entity["createdon"] descending
+                    select entity;
+
+        if (!includeInactive)
+        {
+            query = from entity in query
+                    where entity["statecode"] != null && entity["statecode"].Equals(new OptionSetValue(0))
+                    select entity;
+        }
+
+        var results = query.Take(5).ToArray();
+        
+        await context.Output.WriteLineAsync($"Found {results.Length} {entityName} record(s) (IncludeInactive: {includeInactive})");
+        
         return 0;
     }
 }
@@ -658,6 +689,12 @@ Command properties:
 
 - **`SuppressProgressIndicator`** - Set to `true` for UI commands or quick operations that shouldn't show elapsed time messages. Default: `false`.
 - **`RequiresActiveEnvironment`** - Set to `false` for commands that don't need a Dataverse environment (e.g., `List-Command`, `Add-Environment`). Default: `true`.
+
+Argument attributes:
+
+- **`[CommandArgument("Name", Required = true)]`** - Declares a required argument. The runtime validates presence before calling `ExecuteAsync`.
+- **`[CommandArgument("Name", ValueType = typeof(bool))]`** - Declares an optional argument with type validation (supports `bool`, `int`, etc.).
+- **`arguments.TryGetValue<T>(out var value, "Name")`** - Retrieves argument value. Returns `false` if argument is missing or invalid.
 
 3. Build and deploy plugin DLL:
 
@@ -670,7 +707,8 @@ Copy-Item DataverseTools.Plugin.MyTools/bin/Debug/net8.0/DataverseTools.Plugin.M
 
 ```text
 List-Command -Category Plugins.Commands
-Get-PluginHealth
+Get-PluginHealth -EntityName account
+Get-PluginHealth -EntityName contact -IncludeInactive true
 ```
 
 Notes:
