@@ -30,6 +30,93 @@
         "isDefault": false
       },
       "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "publish-windows-x64",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "DataverseTools.Cli/DataverseTools.Cli.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "--self-contained",
+        "false",
+        "-o",
+        "./publish/win-x64"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "publish-windows-arm64",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "DataverseTools.Cli/DataverseTools.Cli.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-arm64",
+        "--self-contained",
+        "false",
+        "-o",
+        "./publish/win-arm64"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "publish-mac-x64",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "DataverseTools.Cli/DataverseTools.Cli.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "osx-x64",
+        "--self-contained",
+        "false",
+        "-o",
+        "./publish/osx-x64"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "publish-mac-arm64",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "DataverseTools.Cli/DataverseTools.Cli.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "osx-arm64",
+        "--self-contained",
+        "false",
+        "-o",
+        "./publish/osx-arm64"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "publish-all-platforms",
+      "dependsOn": [
+        "publish-windows-x64",
+        "publish-windows-arm64",
+        "publish-mac-x64",
+        "publish-mac-arm64"
+      ],
+      "group": "build",
+      "problemMatcher": []
     }
   ]
 }
