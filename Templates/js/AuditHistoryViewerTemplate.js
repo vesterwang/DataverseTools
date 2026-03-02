@@ -689,7 +689,9 @@ ORDER BY createdon DESC`
         const selectedRow = state.rows.find(row => row.recordId === state.selectedRecordId) || null;
         const detail = await ensureDetail(state.selectedRecordId);
         const auditRow = await ensureAuditRow(state.selectedRecordId);
-        const rows = selectedRow ? Object.entries(selectedRow.values || {}) : [];
+        const rows = auditRow && auditRow.values
+          ? Object.entries(auditRow.values || {})
+          : selectedRow ? Object.entries(selectedRow.values || {}) : [];
         const summaryTable = rows.length === 0
             ? "<div class='muted'>No selected columns to display for this row.</div>"
             : `<table><thead><tr><th>Column</th><th>Value</th></tr></thead><tbody>${rows.map(entry => `<tr><td>${escapeHtml(entry[0])}</td><td>${escapeHtml(entry[1] ?? "")}</td></tr>`).join("")}</tbody></table>`;

@@ -4,6 +4,7 @@ using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using System.Security;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace DataverseTools.Core.Dataverse;
 
@@ -621,7 +622,7 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations, IFast
             Money money => money.Value.ToString(CultureInfo.InvariantCulture),
             EntityReference entityReference => string.IsNullOrWhiteSpace(entityReference.Name)
                 ? entityReference.Id.ToString("D", CultureInfo.InvariantCulture)
-                : $"{entityReference.Name} ({entityReference.Id:D})",
+                : $"{entityReference.Name} | {entityReference.Id:D}",
             DateTime dateTime => dateTime.ToUniversalTime().ToString("u", CultureInfo.InvariantCulture),
             DateTimeOffset dateTimeOffset => dateTimeOffset.ToUniversalTime().ToString("u", CultureInfo.InvariantCulture),
             bool boolValue => boolValue ? "true" : "false",
@@ -629,15 +630,79 @@ public sealed class DataverseFastSearchOperations : IFastSearchOperations, IFast
         };
     }
 
-    private static string ResolveDisplayValue(Entity entity, string attributeKey, object? attributeValue)
+    private static string GetRawValue(object? attributeValue)
     {
-        if (entity.FormattedValues.TryGetValue(attributeKey, out var formattedValue)
-            && !string.IsNullOrWhiteSpace(formattedValue))
+        if (attributeValue is null)
         {
-            return formattedValue;
+            return string.Empty;
         }
 
-        return FormatValue(attributeValue);
+        return attributeValue switch
+        {
+            AliasedValue aliasedValue => GetRawValue(aliasedValue.Value),
+            OptionSetValue optionSetValue => optionSetValue.Value.ToString(CultureInfo.InvariantCulture),
+            EntityReference entityReference => entityReference.Id.ToString("D", CultureInfo.InvariantCulture),
+            _ => string.Empty
+        };
+    }
+
+    private static string ResolveDisplayValue(Entity entity, string attributeKey, object? attributeValue)
+    {
+        var hasFormattedValue = entity.FormattedValues.TryGetValue(attributeKey, out var formattedValue)
+            && !string.IsNullOrWhiteSpace(formattedValue);
+
+        if (!hasFormattedValue)
+        {
+            return FormatValue(attributeValue);
+        }
+
+        // For values that have both a raw value (ID) and display name, combine them
+        var rawValue = GetRawValue(attributeValue);
+        if (!string.IsNullOrEmpty(rawValue) && !string.Equals(rawValue, formattedValue, StringComparison.OrdinalIgnoreCase))
+        {
+            if (TrySplitDisplayNameAndGuid(formattedValue!, out var displayName, out var displayGuid)
+                && string.Equals(displayGuid, rawValue, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{displayName} | {rawValue}";
+            }
+
+            return $"{formattedValue} | {rawValue}";
+        }
+
+        if (TrySplitDisplayNameAndGuid(formattedValue!, out var normalizedDisplayName, out var normalizedGuid))
+        {
+            return $"{normalizedDisplayName} | {normalizedGuid}";
+        }
+
+        return formattedValue;
+    }
+
+    private static bool TrySplitDisplayNameAndGuid(string value, out string displayName, out string guid)
+    {
+        displayName = string.Empty;
+        guid = string.Empty;
+
+        var trimmed = value.Trim();
+        var match = Regex.Match(trimmed, @"^(?<name>.+?)\s*\((?<guid>[0-9a-fA-F\-]{36})\)$", RegexOptions.CultureInvariant);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        if (!Guid.TryParse(match.Groups["guid"].Value, out var parsedGuid))
+        {
+            return false;
+        }
+
+        var parsedName = match.Groups["name"].Value.Trim();
+        if (string.IsNullOrWhiteSpace(parsedName))
+        {
+            return false;
+        }
+
+        displayName = parsedName;
+        guid = parsedGuid.ToString("D", CultureInfo.InvariantCulture);
+        return true;
     }
 
     private sealed record NonAggregateExecutionPlan(

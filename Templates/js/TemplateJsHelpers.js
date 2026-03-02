@@ -317,7 +317,7 @@
       return "on";
     }
 
-    var tail = normalized.slice(-100);
+    var tail = normalized.slice(-500);
     if (tail.includes("SELECT")) {
       return "select";
     }

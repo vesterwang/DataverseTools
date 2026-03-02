@@ -778,7 +778,7 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
 
             var query = new QueryExpression("audit")
             {
-                ColumnSet = new ColumnSet("auditid", "createdon", "operation", "action", "userid", "objectid", "objecttypecode", "transactionid", "attributemask", "changedata"),
+                ColumnSet = new ColumnSet(true),
                 NoLock = true,
                 TopCount = 1
             };
@@ -1037,11 +1037,34 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
             return result;
         }
 
+        private static string GetRawValueForAudit(object? value)
+        {
+            return value switch
+            {
+                null => string.Empty,
+                OptionSetValue option => option.Value.ToString(CultureInfo.InvariantCulture),
+                EntityReference reference => reference.Id.ToString("D", CultureInfo.InvariantCulture),
+                AliasedValue aliased => GetRawValueForAudit(aliased.Value),
+                _ => string.Empty
+            };
+        }
+
         private static string FormatAuditValue(Entity? source, string attributeName, object? value)
         {
-            if (source is not null && source.FormattedValues.TryGetValue(attributeName, out var formatted) && !string.IsNullOrWhiteSpace(formatted))
+            string? formattedValue = null;
+            var hasFormattedValue = source is not null
+                && source.FormattedValues.TryGetValue(attributeName, out formattedValue)
+                && !string.IsNullOrWhiteSpace(formattedValue);
+
+            if (hasFormattedValue)
             {
-                return formatted;
+                var rawValue = GetRawValueForAudit(value);
+                if (!string.IsNullOrEmpty(rawValue) && !string.Equals(rawValue, formattedValue, StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"{formattedValue} | {rawValue}";
+                }
+
+                return formattedValue!;
             }
 
             return value switch
@@ -1054,7 +1077,7 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
                 OptionSetValue option => option.Value.ToString(CultureInfo.InvariantCulture),
                 EntityReference reference => string.IsNullOrWhiteSpace(reference.Name)
                     ? $"{reference.LogicalName}:{reference.Id:D}"
-                    : $"{reference.Name} ({reference.LogicalName}:{reference.Id:D})",
+                    : $"{reference.Name} | {reference.Id:D}",
                 Money money => money.Value.ToString("0.################", CultureInfo.InvariantCulture),
                 OptionSetValueCollection options => string.Join(", ", options.Select(item => item.Value.ToString(CultureInfo.InvariantCulture))),
                 AliasedValue aliased => FormatAuditValue(source, attributeName, aliased.Value),
@@ -1084,6 +1107,7 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
             var recordId = objectRef?.Id;
             var userId = userRef?.Id;
             var summary = BuildSummary(operationLabel, actionLabel, entity.GetAttributeValue<string>("attributemask"), entity.GetAttributeValue<string>("changedata"));
+            var values = BuildAuditRowValues(entity);
 
             return new AuditRowData(
                 entity.Id,
@@ -1100,7 +1124,19 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
                 userId,
                 userRef?.Name,
                 entity.GetAttributeValue<Guid?>("transactionid"),
-                summary);
+                summary,
+                values);
+        }
+
+        private static IReadOnlyDictionary<string, string> BuildAuditRowValues(Entity entity)
+        {
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var attribute in entity.Attributes.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                values[attribute.Key] = FormatAuditValue(entity, attribute.Key, attribute.Value);
+            }
+
+            return values;
         }
 
         private static string BuildSummary(string operationLabel, string? actionLabel, string? attributeMask, string? changedData)
@@ -1280,7 +1316,8 @@ public sealed class OpenAuditHistoryViewerCommand : IToolCommand
         Guid? UserId,
         string? UserName,
         Guid? TransactionId,
-        string Summary);
+        string Summary,
+        IReadOnlyDictionary<string, string> Values);
 
     public sealed record RestoreResultData(
         string EntityLogicalName,

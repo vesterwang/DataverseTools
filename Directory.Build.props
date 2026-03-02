@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <VersionPrefix>0.9.0</VersionPrefix>
-    <InformationalVersion>0.9.0-beta.1</InformationalVersion>
+    <VersionPrefix>0.9.1</VersionPrefix>
+    <InformationalVersion>0.9.1-beta.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>

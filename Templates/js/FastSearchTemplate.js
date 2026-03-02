@@ -520,6 +520,10 @@ GROUP BY a.name`
       renderTranslatedQuery();
     });
 
+    document.getElementById('showIdsInValues')?.addEventListener('change', () => {
+      renderCurrent();
+    });
+
     document.getElementById('prevBtn').addEventListener('click', () => {
       if (state.currentIndex <= 0) return;
       state.currentIndex--;
@@ -583,7 +587,7 @@ GROUP BY a.name`
         const columns = getColumnsForRows(rows);
         const csvLines = [columns.map(escapeCsv).join(',')];
         rows.forEach(row => {
-          csvLines.push(columns.map(column => escapeCsv((row.values || {})[column] ?? '')).join(','));
+          csvLines.push(columns.map(column => escapeCsv(formatResultCellValue((row.values || {})[column] ?? ''))).join(','));
         });
 
         const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -677,6 +681,11 @@ GROUP BY a.name`
       const columns = getColumnsForRows(rows);
       const recordUrls = rows.map(row => getRecordUrl(row.recordId));
       const showLinkColumn = recordUrls.some(url => !!url);
+      
+      const hasDisplayIdValues = rows.some(row => 
+        columns.some(column => hasDisplayIdFormat((row.values || {})[column] ?? ''))
+      );
+      updateShowIdsCheckboxVisibility(hasDisplayIdValues);
 
       const thead = document.createElement('thead');
       const headerRow = document.createElement('tr');
@@ -728,7 +737,7 @@ GROUP BY a.name`
 
         columns.forEach(column => {
           const td = document.createElement('td');
-          td.textContent = (row.values || {})[column] ?? '';
+          td.textContent = formatResultCellValue((row.values || {})[column] ?? '');
           tr.appendChild(td);
         });
         tbody.appendChild(tr);
@@ -745,6 +754,41 @@ GROUP BY a.name`
       const shouldShow = !!showToggle?.checked && !!state.translatedQuery;
       container.style.display = shouldShow ? 'block' : 'none';
       value.textContent = shouldShow ? formatXml(state.translatedQuery) : '';
+    }
+
+    function formatResultCellValue(value) {
+      const rawValue = value == null ? '' : `${value}`;
+      const showIdsToggle = document.getElementById('showIdsInValues');
+      if (showIdsToggle?.checked) {
+        return rawValue;
+      }
+
+      if (!hasDisplayIdFormat(rawValue)) {
+        return rawValue;
+      }
+
+      const separator = ' | ';
+      const separatorIndex = rawValue.lastIndexOf(separator);
+      return rawValue.substring(0, separatorIndex).trimEnd();
+    }
+
+    function hasDisplayIdFormat(value) {
+      const rawValue = value == null ? '' : `${value}`;
+      const separator = ' | ';
+      const separatorIndex = rawValue.lastIndexOf(separator);
+      if (separatorIndex < 0) {
+        return false;
+      }
+
+      const idPart = rawValue.substring(separatorIndex + separator.length).trim();
+      return idPart.length > 0;
+    }
+
+    function updateShowIdsCheckboxVisibility(visible) {
+      const label = document.getElementById('showIdsInValuesLabel');
+      if (label) {
+        label.style.display = visible ? '' : 'none';
+      }
     }
 
     function formatXml(xmlText) {
