@@ -730,10 +730,26 @@ ORDER BY createdon DESC`
 
         state.historyRows = payload.data.rows || [];
         state.historyMoreRecords = !!payload.data.moreRecords;
-        if (!state.selectedTimelineAuditId || !state.historyRows.some(row => row.auditId === state.selectedTimelineAuditId)) {
-            state.selectedTimelineAuditId = state.historyRows.length > 0 ? state.historyRows[0].auditId : null;
+    if (!state.selectedTimelineAuditId || !state.historyRows.some(row => row.auditId === state.selectedTimelineAuditId)) {
+      state.selectedTimelineAuditId = getBeginningTimelineAuditId(state.historyRows);
         }
     }
+
+  function getBeginningTimelineAuditId(rows) {
+    if (!rows || rows.length === 0) {
+      return null;
+    }
+
+    const orderedRows = [...rows].sort((left, right) => {
+      const leftTime = Date.parse(left.createdOnUtc || "");
+      const rightTime = Date.parse(right.createdOnUtc || "");
+      const safeLeft = Number.isNaN(leftTime) ? 0 : leftTime;
+      const safeRight = Number.isNaN(rightTime) ? 0 : rightTime;
+      return safeLeft - safeRight;
+    });
+
+    return orderedRows[0].auditId;
+  }
 
     async function renderListView(rows) {
         const container = document.createElement("div");
