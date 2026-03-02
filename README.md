@@ -10,18 +10,13 @@ It is especially useful when you need repeatable operational control that is har
 
 Key advantages:
 
-- scriptable and repeatable admin operations across environments
-- reusable command sequences for deployment and support runbooks
-- lower maintenance effort by standardizing operational workflows
-- easier automation in CI/CD and scheduled jobs
-- extensibility through custom plugin commands
-
-## Goals
-
-- **Multiple environments**: store and switch between DEV/TEST/PROD definitions.
-- **Early-bound support**: attach generated early-bound assemblies and discover context types.
-- **PowerShell style commands**: `Verb-Noun` syntax with `-Parameter value` arguments.
-- **Easy extension model**: add new tools via plugin assemblies.
+- **Environment-first operations**: store, switch, and persist active DEV/TEST/PROD environment definitions with scriptable, repeatable administration workflows.
+- **Interactive troubleshooting UIs**: Fast Search with SQL-style queries, Audit History Viewer with timeline mode, Metadata Explorer for schema discovery, and Security Role Matrix for privilege reviews.
+- **Faster root-cause analysis**: queryable audit history, timeline view with event nodes, and field-level change details for rapid incident investigation.
+- **Automation-ready command surface**: PowerShell-style (`Verb-Noun` with `-Parameter value`) commands for CI/CD pipelines, deployment scripts, and scheduled jobs.
+- **Early-bound productivity**: generate/renew workflows and context discovery to reduce manual setup effort and improve developer velocity.
+- **Cross-platform delivery**: publish profiles for Windows (x64/ARM64) and macOS (Intel/Apple Silicon) from the same codebase.
+- **Low-friction extensibility**: add custom plugin commands without modifying core runtime or built-in command modules.
 
 ## Projects
 
@@ -253,6 +248,9 @@ Then use the UI controls: `Search`, `Prev`, `Next`, `Jump to page`, sortable col
 `Save Query` opens a file-save dialog (for `.sql`/`.txt`) so you can store a query file, and `Open Query` opens a file picker to load a query file back into the editor.
 `Save Query` and `Export CSV` are enabled only after a search returns results.
 Use the top-right `-` or `+` button near the query editor to collapse/expand the query section and maximize data review space.
+
+**Note:** Lookup and option set columns display both the display name and ID/value (e.g., `User Access via Web | 64` or `Account Name | {GUID}`), making it easy to filter or look up records without needing to switch to Power Apps.
+
 Enable `Show translated query` to display the exact Dataverse query (FetchXML) translated from your SQL-style input for easier troubleshooting.
 The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`), alias-aware field suggestions (for example `a.accountid`), and `Tab` completion that replaces the typed token (for example replacing `a.` with `a.accountid`).
 

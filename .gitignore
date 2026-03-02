@@ -9,3 +9,4 @@ plugins/
 *.history
 dataverse.tools.json
 generated/
+publish/
