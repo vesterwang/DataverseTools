@@ -5,6 +5,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -15,11 +18,25 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Publish CLI
-        run: dotnet publish DataverseTools.Cli/DataverseTools.Cli.csproj -c Release -o artifacts/cli
-      - name: Package CLI
-        run: zip -r DataverseTools.Cli.zip artifacts/cli
+      - name: Publish Windows x64
+        run: dotnet publish DataverseTools.Cli/DataverseTools.Cli.csproj -c Release -r win-x64 --self-contained false -o ./publish/win-x64
+      - name: Publish Windows ARM64
+        run: dotnet publish DataverseTools.Cli/DataverseTools.Cli.csproj -c Release -r win-arm64 --self-contained false -o ./publish/win-arm64
+      - name: Publish macOS x64
+        run: dotnet publish DataverseTools.Cli/DataverseTools.Cli.csproj -c Release -r osx-x64 --self-contained false -o ./publish/osx-x64
+      - name: Publish macOS ARM64
+        run: dotnet publish DataverseTools.Cli/DataverseTools.Cli.csproj -c Release -r osx-arm64 --self-contained false -o ./publish/osx-arm64
+      - name: Package all platforms
+        run: |
+          zip -r DataverseTools.Cli.win-x64.zip ./publish/win-x64
+          zip -r DataverseTools.Cli.win-arm64.zip ./publish/win-arm64
+          zip -r DataverseTools.Cli.osx-x64.zip ./publish/osx-x64
+          zip -r DataverseTools.Cli.osx-arm64.zip ./publish/osx-arm64
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: DataverseTools.Cli.zip
+          files: |
+            DataverseTools.Cli.win-x64.zip
+            DataverseTools.Cli.win-arm64.zip
+            DataverseTools.Cli.osx-x64.zip
+            DataverseTools.Cli.osx-arm64.zip
