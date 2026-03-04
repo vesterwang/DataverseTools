@@ -280,12 +280,6 @@ Usage:
 Open-FastSearch
 ```
 
-Example:
-
-```text
-Open-FastSearch
-```
-
 Inside the UI, enter SQL-style queries such as:
 
 ```text
@@ -318,12 +312,6 @@ The Monaco editor provides intelligent code assistance based on Dataverse metada
 Use `Open-MetadataExplorer` to open an interactive browser UI focused on Dataverse tables and columns. It is optimized for admin workflows where you need to quickly locate tables/columns and inspect column attributes in one place.
 
 Usage:
-
-```text
-Open-MetadataExplorer
-```
-
-Example:
 
 ```text
 Open-MetadataExplorer
@@ -488,12 +476,6 @@ Open-ErDiagramViewer
 ```
 
 Use the UI to select the solution and toggle relationship labels before loading the diagram.
-
-Example:
-
-```text
-Open-ErDiagramViewer
-```
 
 ## Solution Management
 
