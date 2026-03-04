@@ -55,6 +55,7 @@ graph TB
     
     subgraph Dataverse["External Systems"]
         DvApi["Dataverse API"]
+
         Config["Configuration Store"]
     end
     
@@ -269,6 +270,8 @@ Command typo handling:
 
 ## Fast Search
 
+![Fast Search UI](docs/images/Fast-Search.png)
+
 Use `Open-FastSearch` for interactive ad-hoc query exploration with a Windows UI (opened in your default browser), SQL-style input, and pagination.
 
 Usage:
@@ -299,9 +302,18 @@ Use the top-right `-` or `+` button near the query editor to collapse/expand the
 **Note:** Lookup and option set columns display both the display name and ID/value (e.g., `User Access via Web | 64` or `Account Name | {GUID}`), making it easy to filter or look up records without needing to switch to Power Apps.
 
 Enable `Show translated query` to display the exact Dataverse query (FetchXML) translated from your SQL-style input for easier troubleshooting.
-The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`), alias-aware field suggestions (for example `a.accountid`), and `Tab` completion that replaces the typed token (for example replacing `a.` with `a.accountid`).
+
+### IntelliSense & Auto-Completion
+
+The Monaco editor provides intelligent code assistance based on Dataverse metadata:
+
+- **Table & Column IntelliSense** - Metadata-aware suggestions for tables and columns in `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` clauses
+- **Alias-Aware Field Suggestions** - Context-aware field completion (e.g., `a.accountid` with proper alias handling)
+- **Tab Completion** - Press `Tab` to auto-complete and replace the typed token (e.g., typing `a.` and pressing Tab suggests `a.accountid`)
+- **Aggregate Snippets** - Built-in suggestions for aggregate functions: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`
 
 ## Metadata Explorer
+![Metadata Explorer UI](docs/images/Metadata-Explorer.png)
 
 Use `Open-MetadataExplorer` to open an interactive browser UI focused on Dataverse tables and columns. It is optimized for admin workflows where you need to quickly locate tables/columns and inspect column attributes in one place.
 
@@ -337,6 +349,7 @@ Inside the UI, you can:
 - open the selected table directly in Power Apps from the table detail link
 
 ## Security Role Matrix
+![Security Matrix Role UI](docs/images/Security-Role-Matrix.png)
 
 Use `Open-SecurityRoleMatrix` to open a browser UI that organizes security role privileges as `Security Role -> Table/Area -> Privilege`, with role comparison support.
 
@@ -358,6 +371,8 @@ Inside the UI, you can:
 - reload matrix data after role updates
 
 ## Audit History Viewer
+![Audit History View UI 1](docs/images/Audit-History-Viewer-1.png)
+![Audit History View UI 2](docs/images/Audit-History-Viewer-2.png)
 
 Use `Open-AuditHistoryViewer` to open a browser UI for faster audit investigation workflows.
 
@@ -459,7 +474,8 @@ Example:
 Compare-Metadata -Object entity -Name account -Source dev -Target test
 ```
 
-## ER Diagram Viewer
+## ER Diagram Viewer (Demo)
+![ER Diagram Viewer UI](docs/images/Er-Diagram-Viewer.png)
 
 Open an interactive HTML entity relationship diagram for entities and relationships included in one solution.
 The viewer uses a star/radial layout, supports zoom/pan, drag-to-rearrange entities, and lazy loading to improve initial performance: solutions are loaded on-demand when the page opens, and entity fields are loaded only when an entity is expanded. It supports search by entity name or loaded field name, `Reset Layout`, and `Export Diagram` to export the current view as PNG with a save-file picker.
