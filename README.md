@@ -28,11 +28,59 @@ Key advantages:
 
 ## Architecture Overview
 
-- CLI (`DataverseTools.Cli`) bootstraps configuration, logging, and the command runtime.
-- `CommandRuntime` parses input and dispatches to `IToolCommand` implementations.
-- Built-in commands are discovered by `BuiltInModule` (reflection over `DataverseTools.Core`).
-- Plugins are loaded from `./plugins` and discovered via `IToolModule` or `IToolCommand`.
-- `CommandContext` provides access to configuration, environment state, and Dataverse connections.
+```mermaid
+graph TB
+    subgraph CLI["CLI Layer"]
+        Program["Program.cs<br/>Entry Point"]
+    end
+    
+    subgraph Core["Core Runtime"]
+        Runtime["CommandRuntime<br/>Input Parser & Dispatcher"]
+        Context["CommandContext<br/>Config, Environment, State"]
+    end
+    
+    subgraph Commands["Command Discovery"]
+        Built["BuiltInModule<br/>Core Commands"]
+        PluginLoader["Plugin Loader<br/>./plugins Directory"]
+    end
+    
+    subgraph Operations["Command Implementations"]
+        ICommand["IToolCommand"]
+        CsvOps["CSV/Excel Operations"]
+        AuditOps["Audit History Viewer"]
+        FastSearch["Fast Search"]
+        MetadataOps["Metadata Explorer"]
+        OtherCmd["Other Commands"]
+    end
+    
+    subgraph Dataverse["External Systems"]
+        DvApi["Dataverse API"]
+
+        Config["Configuration Store"]
+    end
+    
+    Program -->|Initializes| Runtime
+    Program -->|Provides| Context
+    Runtime -->|Discovers| Built
+    Runtime -->|Discovers| PluginLoader
+    Built -->|Implements| ICommand
+    PluginLoader -->|Implements| ICommand
+    ICommand -->|Includes| CsvOps
+    ICommand -->|Includes| AuditOps
+    ICommand -->|Includes| FastSearch
+    ICommand -->|Includes| MetadataOps
+    ICommand -->|Includes| OtherCmd
+    Context -->|Connects to| DvApi
+    Context -->|Reads/Writes| Config
+```
+
+### Key Components
+
+- **CLI** (`DataverseTools.Cli`) bootstraps configuration, logging, and the command runtime.
+- **CommandRuntime** parses input and dispatches to `IToolCommand` implementations.
+- **BuiltInModule** discovers built-in commands via reflection over `DataverseTools.Core`.
+- **Plugin System** loads external commands from `./plugins` via `IToolModule` or `IToolCommand`.
+- **CommandContext** provides access to configuration, environment state, and Dataverse connections.
 
 ## Prerequisites (.NET SDK)
 
@@ -222,15 +270,11 @@ Command typo handling:
 
 ## Fast Search
 
+![Fast Search UI](docs/images/Fast-Search.png)
+
 Use `Open-FastSearch` for interactive ad-hoc query exploration with a Windows UI (opened in your default browser), SQL-style input, and pagination.
 
 Usage:
-
-```text
-Open-FastSearch
-```
-
-Example:
 
 ```text
 Open-FastSearch
@@ -252,19 +296,22 @@ Use the top-right `-` or `+` button near the query editor to collapse/expand the
 **Note:** Lookup and option set columns display both the display name and ID/value (e.g., `User Access via Web | 64` or `Account Name | {GUID}`), making it easy to filter or look up records without needing to switch to Power Apps.
 
 Enable `Show translated query` to display the exact Dataverse query (FetchXML) translated from your SQL-style input for easier troubleshooting.
-The Monaco editor now provides table and field intellisense for `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` based on Dataverse metadata, including aggregate snippets (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`), alias-aware field suggestions (for example `a.accountid`), and `Tab` completion that replaces the typed token (for example replacing `a.` with `a.accountid`).
+
+### IntelliSense & Auto-Completion
+
+The Monaco editor provides intelligent code assistance based on Dataverse metadata:
+
+- **Table & Column IntelliSense** - Metadata-aware suggestions for tables and columns in `FROM`, `INNER JOIN`, `ON`, `SELECT`, `WHERE`, `GROUP BY`, and `ORDER BY` clauses
+- **Alias-Aware Field Suggestions** - Context-aware field completion (e.g., `a.accountid` with proper alias handling)
+- **Tab Completion** - Press `Tab` to auto-complete and replace the typed token (e.g., typing `a.` and pressing Tab suggests `a.accountid`)
+- **Aggregate Snippets** - Built-in suggestions for aggregate functions: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`
 
 ## Metadata Explorer
+![Metadata Explorer UI](docs/images/Metadata-Explorer.png)
 
 Use `Open-MetadataExplorer` to open an interactive browser UI focused on Dataverse tables and columns. It is optimized for admin workflows where you need to quickly locate tables/columns and inspect column attributes in one place.
 
 Usage:
-
-```text
-Open-MetadataExplorer
-```
-
-Example:
 
 ```text
 Open-MetadataExplorer
@@ -290,6 +337,7 @@ Inside the UI, you can:
 - open the selected table directly in Power Apps from the table detail link
 
 ## Security Role Matrix
+![Security Matrix Role UI](docs/images/Security-Role-Matrix.png)
 
 Use `Open-SecurityRoleMatrix` to open a browser UI that organizes security role privileges as `Security Role -> Table/Area -> Privilege`, with role comparison support.
 
@@ -311,6 +359,8 @@ Inside the UI, you can:
 - reload matrix data after role updates
 
 ## Audit History Viewer
+![Audit History View UI 1](docs/images/Audit-History-Viewer-1.png)
+![Audit History View UI 2](docs/images/Audit-History-Viewer-2.png)
 
 Use `Open-AuditHistoryViewer` to open a browser UI for faster audit investigation workflows.
 
@@ -412,7 +462,8 @@ Example:
 Compare-Metadata -Object entity -Name account -Source dev -Target test
 ```
 
-## ER Diagram Viewer
+## ER Diagram Viewer (Demo)
+![ER Diagram Viewer UI](docs/images/Er-Diagram-Viewer.png)
 
 Open an interactive HTML entity relationship diagram for entities and relationships included in one solution.
 The viewer uses a star/radial layout, supports zoom/pan, drag-to-rearrange entities, and lazy loading to improve initial performance: solutions are loaded on-demand when the page opens, and entity fields are loaded only when an entity is expanded. It supports search by entity name or loaded field name, `Reset Layout`, and `Export Diagram` to export the current view as PNG with a save-file picker.
@@ -425,12 +476,6 @@ Open-ErDiagramViewer
 ```
 
 Use the UI to select the solution and toggle relationship labels before loading the diagram.
-
-Example:
-
-```text
-Open-ErDiagramViewer
-```
 
 ## Solution Management
 
@@ -628,19 +673,30 @@ dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.P
 
 ```csharp
 using DataverseTools.Core.Runtime;
+using Microsoft.PowerPlatform.Dataverse.Client;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
 
 namespace DataverseTools.Plugin.MyTools.Commands;
 
 public sealed class GetPluginHealthCommand : IToolCommand
 {
     public string Name => "Get-PluginHealth";
-    public string Description => "Checks plugin wiring and active environment selection.";
-    public string Usage => "Usage: Get-PluginHealth";
+    public string Description => "Checks plugin wiring, environment connectivity, and optionally queries a specific entity.";
+    public string Usage => "Usage: Get-PluginHealth -EntityName <logicalName> [-IncludeInactive <true|false>]";
     public bool SuppressProgressIndicator => false;  // Show progress for long operations (default)
     public bool RequiresActiveEnvironment => true;   // Command needs an environment connection (default)
 
+    [CommandArgument("EntityName", Required = true)]
+    [CommandArgument("IncludeInactive", ValueType = typeof(bool))]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
+        // Get required argument
+        arguments.TryGetValue<string>(out var entityName, "EntityName");
+
+        // Get optional argument with default value
+        var includeInactive = arguments.TryGetValue<bool>(out var includeInactiveValue, "IncludeInactive") && includeInactiveValue;
+
         var environment = context.GetActiveEnvironment();
         if (environment is null)
         {
@@ -649,6 +705,26 @@ public sealed class GetPluginHealthCommand : IToolCommand
         }
 
         await context.Output.WriteLineAsync($"Plugin healthy. Active environment: {environment.Name}");
+
+        // Connect to Dataverse and query using LINQ
+        ServiceClient connection = await context.GetOrCreateConnectionAsync(cancellationToken);
+        var serviceContext = new OrganizationServiceContext(connection);
+        
+        var query = from entity in serviceContext.CreateQuery(entityName)
+                    orderby entity["createdon"] descending
+                    select entity;
+
+        if (!includeInactive)
+        {
+            query = from entity in query
+                    where entity["statecode"] != null && entity["statecode"].Equals(new OptionSetValue(0))
+                    select entity;
+        }
+
+        var results = query.Take(5).ToArray();
+        
+        await context.Output.WriteLineAsync($"Found {results.Length} {entityName} record(s) (IncludeInactive: {includeInactive})");
+        
         return 0;
     }
 }
@@ -658,6 +734,12 @@ Command properties:
 
 - **`SuppressProgressIndicator`** - Set to `true` for UI commands or quick operations that shouldn't show elapsed time messages. Default: `false`.
 - **`RequiresActiveEnvironment`** - Set to `false` for commands that don't need a Dataverse environment (e.g., `List-Command`, `Add-Environment`). Default: `true`.
+
+Argument attributes:
+
+- **`[CommandArgument("Name", Required = true)]`** - Declares a required argument. The runtime validates presence before calling `ExecuteAsync`.
+- **`[CommandArgument("Name", ValueType = typeof(bool))]`** - Declares an optional argument with type validation (supports `bool`, `int`, etc.).
+- **`arguments.TryGetValue<T>(out var value, "Name")`** - Retrieves argument value. Returns `false` if argument is missing or invalid.
 
 3. Build and deploy plugin DLL:
 
@@ -670,7 +752,8 @@ Copy-Item DataverseTools.Plugin.MyTools/bin/Debug/net8.0/DataverseTools.Plugin.M
 
 ```text
 List-Command -Category Plugins.Commands
-Get-PluginHealth
+Get-PluginHealth -EntityName account
+Get-PluginHealth -EntityName contact -IncludeInactive true
 ```
 
 Notes:
