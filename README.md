@@ -28,11 +28,58 @@ Key advantages:
 
 ## Architecture Overview
 
-- CLI (`DataverseTools.Cli`) bootstraps configuration, logging, and the command runtime.
-- `CommandRuntime` parses input and dispatches to `IToolCommand` implementations.
-- Built-in commands are discovered by `BuiltInModule` (reflection over `DataverseTools.Core`).
-- Plugins are loaded from `./plugins` and discovered via `IToolModule` or `IToolCommand`.
-- `CommandContext` provides access to configuration, environment state, and Dataverse connections.
+```mermaid
+graph TB
+    subgraph CLI["CLI Layer"]
+        Program["Program.cs<br/>Entry Point"]
+    end
+    
+    subgraph Core["Core Runtime"]
+        Runtime["CommandRuntime<br/>Input Parser & Dispatcher"]
+        Context["CommandContext<br/>Config, Environment, State"]
+    end
+    
+    subgraph Commands["Command Discovery"]
+        Built["BuiltInModule<br/>Core Commands"]
+        PluginLoader["Plugin Loader<br/>./plugins Directory"]
+    end
+    
+    subgraph Operations["Command Implementations"]
+        ICommand["IToolCommand"]
+        CsvOps["CSV/Excel Operations"]
+        AuditOps["Audit History Viewer"]
+        FastSearch["Fast Search"]
+        MetadataOps["Metadata Explorer"]
+        OtherCmd["Other Commands"]
+    end
+    
+    subgraph Dataverse["External Systems"]
+        DvApi["Dataverse API"]
+        Config["Configuration Store"]
+    end
+    
+    Program -->|Initializes| Runtime
+    Program -->|Provides| Context
+    Runtime -->|Discovers| Built
+    Runtime -->|Discovers| PluginLoader
+    Built -->|Implements| ICommand
+    PluginLoader -->|Implements| ICommand
+    ICommand -->|Includes| CsvOps
+    ICommand -->|Includes| AuditOps
+    ICommand -->|Includes| FastSearch
+    ICommand -->|Includes| MetadataOps
+    ICommand -->|Includes| OtherCmd
+    Context -->|Connects to| DvApi
+    Context -->|Reads/Writes| Config
+```
+
+### Key Components
+
+- **CLI** (`DataverseTools.Cli`) bootstraps configuration, logging, and the command runtime.
+- **CommandRuntime** parses input and dispatches to `IToolCommand` implementations.
+- **BuiltInModule** discovers built-in commands via reflection over `DataverseTools.Core`.
+- **Plugin System** loads external commands from `./plugins` via `IToolModule` or `IToolCommand`.
+- **CommandContext** provides access to configuration, environment state, and Dataverse connections.
 
 ## Prerequisites (.NET SDK)
 
