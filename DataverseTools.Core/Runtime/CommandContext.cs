@@ -20,6 +20,7 @@ public sealed class CommandContext(
     internal Func<string, bool>? RegisterCommandHandler { get; set; }
     internal Func<string, bool>? IsCommandRegisteredHandler { get; set; }
     internal Func<string, CancellationToken, Task<int>>? ExecuteCommandLineHandler { get; set; }
+    internal Func<IDisposable>? PauseProgressIndicatorHandler { get; set; }
 
     public EnvironmentSession Session { get; } = session;
     public ToolsConfiguration Configuration { get; } = configuration;
@@ -119,5 +120,19 @@ public sealed class CommandContext(
         }
 
         return ExecuteCommandLineHandler(commandLine, cancellationToken);
+    }
+
+    public IDisposable PauseProgressIndicator()
+    {
+        return PauseProgressIndicatorHandler?.Invoke() ?? NullDisposable.Instance;
+    }
+
+    private sealed class NullDisposable : IDisposable
+    {
+        public static NullDisposable Instance { get; } = new();
+
+        public void Dispose()
+        {
+        }
     }
 }

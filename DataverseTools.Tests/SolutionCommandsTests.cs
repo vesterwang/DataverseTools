@@ -1,6 +1,7 @@
 using DataverseTools.Core.Abstractions;
 using DataverseTools.Core.Commands.Core;
 using DataverseTools.Core.Commands.Solution;
+using DataverseTools.Core.Commands.WebResource;
 using DataverseTools.Core.Configuration;
 using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
@@ -9,6 +10,7 @@ using System.IO.Compression;
 
 namespace DataverseTools.Tests;
 
+[Collection("CurrentDirectory")]
 public class SolutionCommandsTests
 {
     [Fact]
@@ -137,71 +139,7 @@ public class SolutionCommandsTests
     }
 
     [Fact]
-    public async Task ExportSolution_Success_WritesPackageToPath()
-    {
-        var output = new StringWriter();
-        var packageBytes = new byte[] { 1, 2, 3, 4, 5 };
-        var operations = new FakeSolutionCommandOperations
-        {
-            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
-                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", false, true)),
-            ExportHandler = (_, _, _, _) => Task.FromResult(packageBytes)
-        };
-
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionCommand(operations));
-        var outputPath = Path.Combine(Path.GetTempPath(), $"dvt-export-{Guid.NewGuid():N}.zip");
-
-        try
-        {
-            var exitCode = await runtime.ExecuteAsync($"Export-Solution -UniqueName contoso_core -Path \"{outputPath}\"", CancellationToken.None);
-
-            Assert.Equal(0, exitCode);
-            Assert.True(File.Exists(outputPath));
-            Assert.Equal(packageBytes, await File.ReadAllBytesAsync(outputPath));
-        }
-        finally
-        {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task ExportSolution_MissingRequiredArgument_ReturnsUsageError()
-    {
-        var output = new StringWriter();
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionCommand(new FakeSolutionCommandOperations()));
-
-        var exitCode = await runtime.ExecuteAsync("Export-Solution -UniqueName contoso_core", CancellationToken.None);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Usage: Export-Solution -UniqueName <name> -Path <zipPath>", output.ToString());
-    }
-
-    [Fact]
-    public async Task ExportSolution_Failure_WhenExportThrows_ReturnsOne()
-    {
-        var output = new StringWriter();
-        var operations = new FakeSolutionCommandOperations
-        {
-            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
-                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", false, true)),
-            ExportHandler = (_, _, _, _) => throw new InvalidOperationException("export failed")
-        };
-
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionCommand(operations));
-        var outputPath = Path.Combine(Path.GetTempPath(), $"dvt-export-{Guid.NewGuid():N}.zip");
-
-        var exitCode = await runtime.ExecuteAsync($"Export-Solution -UniqueName contoso_core -Path \"{outputPath}\"", CancellationToken.None);
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Command failed: export failed", output.ToString());
-    }
-
-    [Fact]
-    public async Task BackupSolution_Success_ExportsAndUnpacksToEnvironmentFolder()
+    public async Task ExportSolutionWorkspace_Success_ExportsAndUnpacksToEnvironmentFolder()
     {
         var output = new StringWriter();
         bool? exportedAsManaged = null;
@@ -228,7 +166,7 @@ public class SolutionCommandsTests
             }
         };
 
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations, launcher));
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations, launcher));
         var originalCurrentDirectory = Directory.GetCurrentDirectory();
         var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-{Guid.NewGuid():N}");
         Directory.CreateDirectory(workingDirectory);
@@ -236,12 +174,14 @@ public class SolutionCommandsTests
         try
         {
             Directory.SetCurrentDirectory(workingDirectory);
-            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core", CancellationToken.None);
+            var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core", CancellationToken.None);
 
             var environmentFolder = Path.Combine(workingDirectory, "solutions", "dev");
             var zipPath = Path.Combine(environmentFolder, "contoso_core_1_0_0_21_unmanaged.zip");
             var unpackedPath = Path.Combine(environmentFolder, "contoso_core", "customizations.xml");
             var webResourcePath = Path.Combine(environmentFolder, "contoso_core", "WebResources", "con_accountjs.js");
+            var webResourceManifestPath = Path.Combine(environmentFolder, "contoso_core", "webresources.manifest.json");
+            var jsConfigPath = Path.Combine(workingDirectory, "solutions", "jsconfig.json");
             var workflowPath = Path.Combine(environmentFolder, "contoso_core", "Workflows", "ConverttoAccount.xaml");
             var entityComponent = Path.Combine(environmentFolder, "contoso_core", "components", "Entities", "Account.json");
             var roleComponent = Path.Combine(environmentFolder, "contoso_core", "components", "Roles", "Sales Manager.json");
@@ -253,7 +193,18 @@ public class SolutionCommandsTests
             Assert.True(File.Exists(zipPath));
             Assert.True(File.Exists(unpackedPath));
             Assert.True(File.Exists(webResourcePath));
+            Assert.True(File.Exists(webResourceManifestPath));
+            Assert.True(File.Exists(jsConfigPath));
             Assert.True(File.Exists(workflowPath));
+            var jsConfig = await File.ReadAllTextAsync(jsConfigPath);
+            Assert.Contains("\"types\":", jsConfig);
+            Assert.Contains("\"xrm\"", jsConfig);
+            Assert.Contains("\"**/*.js\"", jsConfig);
+            var webResourceManifest = WebResourceManifestStore.Load(webResourceManifestPath);
+            var webResourceEntry = Assert.Single(webResourceManifest.Resources);
+            Assert.Equal("con_account.js", webResourceEntry.Name);
+            Assert.Equal("WebResources/con_accountjs.js", webResourceEntry.File);
+            Assert.Equal("con_account.js", webResourceEntry.DisplayName);
             Assert.True(File.Exists(entityComponent));
             Assert.True(File.Exists(roleComponent));
             Assert.True(File.Exists(siteMapComponent));
@@ -273,6 +224,8 @@ public class SolutionCommandsTests
             Assert.Equal(componentIndexPath, launcher.LastOpenedPath);
             Assert.Contains("Solution backup created:", output.ToString());
             Assert.Contains("Solution unpacked:", output.ToString());
+            Assert.Contains("JS config available:", output.ToString());
+            Assert.Contains("Web resource manifest generated:", output.ToString());
             Assert.Contains("Customization components generated:", output.ToString());
             Assert.Contains("Component index generated:", output.ToString());
             Assert.Contains("Component index opened in default browser.", output.ToString());
@@ -288,19 +241,60 @@ public class SolutionCommandsTests
     }
 
     [Fact]
-    public async Task BackupSolution_MissingRequiredArgument_ReturnsUsageError()
+    public async Task ExportSolutionWorkspace_WhenSolutionsJsConfigExists_DoesNotOverwrite()
     {
         var output = new StringWriter();
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(new FakeSolutionCommandOperations()));
+        var launcher = new FakeFileLauncher();
+        var packageBytes = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", false, true)),
+            ExportHandler = (_, _, _, _) => Task.FromResult(packageBytes)
+        };
 
-        var exitCode = await runtime.ExecuteAsync("Backup-Solution", CancellationToken.None);
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations, launcher));
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-jsconfig-{Guid.NewGuid():N}");
+        var solutionsFolder = Path.Combine(workingDirectory, "solutions");
+        var jsConfigPath = Path.Combine(solutionsFolder, "jsconfig.json");
+        const string existingJsConfig = "{ \"existing\": true }";
+        Directory.CreateDirectory(solutionsFolder);
+        await File.WriteAllTextAsync(jsConfigPath, existingJsConfig);
 
-        Assert.Equal(1, exitCode);
-        Assert.Contains("Usage: Backup-Solution -Solution <name>", output.ToString());
+        try
+        {
+            Directory.SetCurrentDirectory(workingDirectory);
+            var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core", CancellationToken.None);
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal(existingJsConfig, await File.ReadAllTextAsync(jsConfigPath));
+            Assert.Contains("JS config available:", output.ToString());
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            if (Directory.Exists(workingDirectory))
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+        }
     }
 
     [Fact]
-    public async Task BackupSolution_ManagedSolution_UsesManagedZipSuffix()
+    public async Task ExportSolutionWorkspace_MissingRequiredArgument_ReturnsUsageError()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(new FakeSolutionCommandOperations()));
+
+        var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Usage: Export-SolutionWorkspace -Solution <name>", output.ToString());
+    }
+
+    [Fact]
+    public async Task ExportSolutionWorkspace_ManagedSolution_UsesManagedZipSuffix()
     {
         var output = new StringWriter();
         bool? exportedAsManaged = null;
@@ -317,7 +311,7 @@ public class SolutionCommandsTests
             }
         };
 
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations, launcher));
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations, launcher));
         var originalCurrentDirectory = Directory.GetCurrentDirectory();
         var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-managed-{Guid.NewGuid():N}");
         Directory.CreateDirectory(workingDirectory);
@@ -325,7 +319,7 @@ public class SolutionCommandsTests
         try
         {
             Directory.SetCurrentDirectory(workingDirectory);
-            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core_managed", CancellationToken.None);
+            var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core_managed", CancellationToken.None);
             var zipPath = Path.Combine(workingDirectory, "solutions", "dev", "contoso_core_managed_2_5_0_0_managed.zip");
 
             Assert.Equal(0, exitCode);
@@ -343,7 +337,7 @@ public class SolutionCommandsTests
     }
 
     [Fact]
-    public async Task BackupSolution_PowerAppsLink_UsesEnvironmentSegmentFromNonGuidEnvironmentIdInUrl()
+    public async Task ExportSolutionWorkspace_PowerAppsLink_UsesEnvironmentSegmentFromNonGuidEnvironmentIdInUrl()
     {
         var output = new StringWriter();
         var launcher = new FakeFileLauncher();
@@ -355,7 +349,7 @@ public class SolutionCommandsTests
             ExportHandler = (_, _, _, _) => Task.FromResult(packageBytes)
         };
 
-        var runtime = CreateRuntimeWithEnvironment(output, new BackupSolutionCommand(operations, launcher), "dev", "https://make.powerapps.com/environments/Default-12345678-1234-1234-1234-1234567890ab");
+        var runtime = CreateRuntimeWithEnvironment(output, new ExportSolutionWorkspaceCommand(operations, launcher), "dev", "https://make.powerapps.com/environments/Default-12345678-1234-1234-1234-1234567890ab");
         var originalCurrentDirectory = Directory.GetCurrentDirectory();
         var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-env-segment-{Guid.NewGuid():N}");
         Directory.CreateDirectory(workingDirectory);
@@ -363,7 +357,7 @@ public class SolutionCommandsTests
         try
         {
             Directory.SetCurrentDirectory(workingDirectory);
-            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core", CancellationToken.None);
+            var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core", CancellationToken.None);
             var componentIndexPath = Path.Combine(workingDirectory, "solutions", "dev", "contoso_core", "index.html");
             var indexHtml = await File.ReadAllTextAsync(componentIndexPath);
 
@@ -381,7 +375,7 @@ public class SolutionCommandsTests
     }
 
     [Fact]
-    public async Task BackupSolution_WhenIndexOpenFails_PrintsWarningAndReturnsZero()
+    public async Task ExportSolutionWorkspace_WhenIndexOpenFails_PrintsWarningAndReturnsZero()
     {
         var output = new StringWriter();
         var packageBytes = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
@@ -392,7 +386,7 @@ public class SolutionCommandsTests
             ExportHandler = (_, _, _, _) => Task.FromResult(packageBytes)
         };
 
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations, new ThrowingFileLauncher()));
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations, new ThrowingFileLauncher()));
         var originalCurrentDirectory = Directory.GetCurrentDirectory();
         var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-open-fail-{Guid.NewGuid():N}");
         Directory.CreateDirectory(workingDirectory);
@@ -400,7 +394,7 @@ public class SolutionCommandsTests
         try
         {
             Directory.SetCurrentDirectory(workingDirectory);
-            var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution contoso_core", CancellationToken.None);
+            var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core", CancellationToken.None);
 
             Assert.Equal(0, exitCode);
             Assert.Contains("Unable to open component index automatically:", output.ToString());
@@ -416,7 +410,7 @@ public class SolutionCommandsTests
     }
 
     [Fact]
-    public async Task BackupSolution_Failure_WhenSolutionNotFound_ReturnsOne()
+    public async Task ExportSolutionWorkspace_Failure_WhenSolutionNotFound_ReturnsOne()
     {
         var output = new StringWriter();
         var operations = new FakeSolutionCommandOperations
@@ -424,8 +418,8 @@ public class SolutionCommandsTests
             GetHandler = (_, _, _) => Task.FromResult<SolutionSummary?>(null)
         };
 
-        var runtime = CreateRuntimeWithActiveEnvironment(output, new BackupSolutionCommand(operations));
-        var exitCode = await runtime.ExecuteAsync("Backup-Solution -Solution missing_solution", CancellationToken.None);
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations));
+        var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution missing_solution", CancellationToken.None);
 
         Assert.Equal(1, exitCode);
         Assert.Contains("Solution 'missing_solution' not found.", output.ToString());
@@ -706,7 +700,7 @@ public class SolutionCommandsTests
         }
     }
 
-    private sealed class FakeFileLauncher : BackupSolutionCommand.IFileLauncher
+    private sealed class FakeFileLauncher : ExportSolutionWorkspaceCommand.IFileLauncher
     {
         public string? LastOpenedPath { get; private set; }
 
@@ -716,7 +710,7 @@ public class SolutionCommandsTests
         }
     }
 
-    private sealed class ThrowingFileLauncher : BackupSolutionCommand.IFileLauncher
+    private sealed class ThrowingFileLauncher : ExportSolutionWorkspaceCommand.IFileLauncher
     {
         public void Open(string path)
         {

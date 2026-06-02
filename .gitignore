@@ -10,3 +10,5 @@ plugins/
 dataverse.tools.json
 generated/
 publish/
+node_modules/
+dist/

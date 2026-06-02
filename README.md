@@ -401,15 +401,10 @@ Script format:
 Example script (`.\jobs\deploy.txt`):
 
 ```text
-# export from dev
+# deploy from dev
 Use-Environment -Name dev
 Connect-Environment
-Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip
-
-# import to test
-Use-Environment -Name test
-Connect-Environment
-Import-Solution -Path .\export\contoso_core.zip
+Deploy-Solution -UniqueName contoso_core -Source dev -Destination test -Managed true -Path .\export\contoso_core_managed.zip
 ```
 
 Run examples:
@@ -434,7 +429,7 @@ Examples:
 
 ```text
 # run once after 5 minutes
-Add-Task -Name nightly-export -Command "Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip" -DelaySeconds 300
+Add-Task -Name nightly-workspace-export -Command "Export-SolutionWorkspace -Solution contoso_core" -DelaySeconds 300
 
 # run every 30 minutes
 Add-Task -Name heartbeat -Command "List-Environment" -IntervalMinutes 30
@@ -483,8 +478,8 @@ Manage Dataverse solutions with these commands:
 
 - `List-Solution [-Name <solutionName>]` - lists solutions in the active environment and optionally filters by solution name.
 - `Get-Solution -UniqueName <name>` - shows one solution by unique name.
-- `Export-Solution -UniqueName <name> -Path <zipPath> [-Managed <true|false>]` - exports a solution package.
-- `Backup-Solution -Solution <name>` - exports a version-tagged zip (with managed/unmanaged tag derived from the solution metadata) and unpacks to `./solutions/<activeEnvironment>/<solution>/`, generates `components/*` JSON from `customizations.xml` (including `AppModuleSiteMaps` named from localized description), normalizes GUID-like artifact names, applies file extensions to `WebResources` based on Dataverse web resource type, creates `index.html` with a solution summary section (version, last updated timestamp, export timestamp, environment, clickable environment URL, and solution identifiers), a component-type table of contents, links to local files, and an `Open Power Apps` link to the solution page (`https://make.powerapps.com/environments/<environmentId>/solutions/<solutionId>` when environment id is resolvable), and opens the index page automatically in your default browser.
+- `Export-SolutionWorkspace -Solution <name>` - exports a version-tagged zip (with managed/unmanaged tag derived from the solution metadata) and unpacks to `./solutions/<activeEnvironment>/<solution>/`, creates `./solutions/jsconfig.json` when missing for Xrm IntelliSense across all backed-up JavaScript files, generates `webresources.manifest.json` for local web resource sync, generates `components/*` JSON from `customizations.xml` (including `AppModuleSiteMaps` named from localized description), normalizes GUID-like artifact names, applies file extensions to `WebResources` based on Dataverse web resource type, creates `index.html` with a solution summary section (version, last updated timestamp, export timestamp, environment, clickable environment URL, and solution identifiers), a component-type table of contents, links to local files, and an `Open Power Apps` link to the solution page (`https://make.powerapps.com/environments/<environmentId>/solutions/<solutionId>` when environment id is resolvable), and opens the index page automatically in your default browser.
+- `Sync-WebResources -Solution <name>` - finds `./solutions/<activeEnvironment>/<solution>/webresources.manifest.json`, asks users to run `Export-SolutionWorkspace` first when the backup folder or manifest is missing, previews new/updated/deleted local web resources against Dataverse, asks for inline confirmation, creates/updates/deletes resources, removes successfully deleted resources from the manifest, and publishes changed resources.
 - `Import-Solution -Path <zipPath> [-OverwriteUnmanagedCustomizations <true|false>] [-PublishWorkflows <true|false>] [-HoldingSolution <true|false>]` - imports a solution package.
 - `Deploy-Solution -UniqueName <name> -Source <sourceEnv> -Destination <destinationEnv> [-Managed <true|false>] [-Path <exportZipPath>]` - exports from source and imports to destination.
 
@@ -494,10 +489,34 @@ Examples:
 List-Solution
 List-Solution -Name core
 Get-Solution -UniqueName contoso_core
-Export-Solution -UniqueName contoso_core -Path .\export\contoso_core.zip
-Backup-Solution -Solution contoso_core
+Export-SolutionWorkspace -Solution contoso_core
+Sync-WebResources -Solution contoso_core
 Import-Solution -Path .\export\contoso_core.zip
 Deploy-Solution -UniqueName contoso_core -Source dev -Destination test -Managed true -Path .\export\contoso_core_managed.zip
+```
+
+Web resource workflow:
+
+```text
+Export-SolutionWorkspace -Solution contoso_core
+# edit files under .\solutions\dev\contoso_core\WebResources
+Sync-WebResources -Solution contoso_core
+```
+
+`Export-SolutionWorkspace` creates `./solutions/jsconfig.json` only if it does not already exist. The generated config enables `@types/xrm` and includes `**/*.js`, so VS Code provides Dataverse/Xrm IntelliSense for JavaScript web resources under any environment or solution folder.
+
+`webresources.manifest.json` keeps only the fields users maintain:
+
+```json
+{
+  "Resources": [
+    {
+      "Name": "contoso_/scripts/account.js",
+      "File": "WebResources/account.js",
+      "DisplayName": "Account Script"
+    }
+  ]
+}
 ```
 
 ## Organization Settings Management

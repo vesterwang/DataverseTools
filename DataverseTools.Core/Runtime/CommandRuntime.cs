@@ -13,6 +13,7 @@ public sealed class CommandRuntime : IAsyncDisposable
     private readonly CommandContext context;
     private readonly TimeSpan progressIndicatorInterval;
     private readonly ScheduledTaskWorker? scheduledTaskWorker;
+    private int progressIndicatorPauseCount;
 
     public CommandRuntime(
         EnvironmentSession session,
@@ -39,6 +40,7 @@ public sealed class CommandRuntime : IAsyncDisposable
         context.RegisterCommandHandler = TryRegisterCommand;
         context.IsCommandRegisteredHandler = IsCommandRegistered;
         context.ExecuteCommandLineHandler = ExecuteAsync;
+        context.PauseProgressIndicatorHandler = PauseProgressIndicator;
 
         if (enableScheduledTaskWorker)
         {
@@ -269,8 +271,32 @@ public sealed class CommandRuntime : IAsyncDisposable
         while (true)
         {
             await Task.Delay(progressIndicatorInterval, cancellationToken);
+            if (Volatile.Read(ref progressIndicatorPauseCount) > 0)
+            {
+                continue;
+            }
+
             var elapsedSeconds = Math.Floor(stopwatch.Elapsed.TotalSeconds);
             await context.Output.WriteLineAsync($"Processing '{commandName}'... elapsed {elapsedSeconds:0}s");
+        }
+    }
+
+    private IDisposable PauseProgressIndicator()
+    {
+        Interlocked.Increment(ref progressIndicatorPauseCount);
+        return new ProgressIndicatorPause(this);
+    }
+
+    private sealed class ProgressIndicatorPause(CommandRuntime runtime) : IDisposable
+    {
+        private int disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 0)
+            {
+                Interlocked.Decrement(ref runtime.progressIndicatorPauseCount);
+            }
         }
     }
 

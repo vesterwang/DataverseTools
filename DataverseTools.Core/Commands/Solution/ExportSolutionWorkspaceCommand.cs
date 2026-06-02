@@ -1,4 +1,5 @@
 using DataverseTools.Core.Abstractions;
+using DataverseTools.Core.Commands.WebResource;
 using DataverseTools.Core.Dataverse;
 using DataverseTools.Core.Runtime;
 using Microsoft.Xrm.Sdk.Query;
@@ -10,7 +11,7 @@ using System.Xml.Linq;
 
 namespace DataverseTools.Core.Commands.Solution;
 
-public sealed class BackupSolutionCommand : IToolCommand
+public sealed class ExportSolutionWorkspaceCommand : IToolCommand
 {
     private static readonly Regex GuidLikeTokenRegex = new(
         @"(?i)\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?|[0-9a-f]{32}",
@@ -37,21 +38,21 @@ public sealed class BackupSolutionCommand : IToolCommand
         }
     }
 
-    public BackupSolutionCommand()
+    public ExportSolutionWorkspaceCommand()
         : this(new DataverseSolutionCommandOperations(), new DefaultFileLauncher())
     {
     }
 
-    public BackupSolutionCommand(ISolutionCommandOperations operations, IFileLauncher? fileLauncher = null)
+    public ExportSolutionWorkspaceCommand(ISolutionCommandOperations operations, IFileLauncher? fileLauncher = null)
     {
         this.operations = operations;
         this.fileLauncher = fileLauncher ?? new DefaultFileLauncher();
         componentIndexWriter = new SolutionComponentIndexWriter();
     }
 
-    public string Name => "Backup-Solution";
+    public string Name => "Export-SolutionWorkspace";
     public string Description => "Exports and unpacks a solution from the active environment to a local backup folder.";
-    public string Usage => "Usage: Backup-Solution -Solution <name>";
+    public string Usage => "Usage: Export-SolutionWorkspace -Solution <name>";
 
     [CommandArgument("Solution", Required = true)]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
@@ -70,8 +71,10 @@ public sealed class BackupSolutionCommand : IToolCommand
         var exportManaged = solution.IsManaged;
         var package = await operations.ExportSolutionAsync(connection, solutionName, exportManaged, cancellationToken);
         var exportedAt = DateTimeOffset.UtcNow;
-        var environmentFolder = Path.Combine(Directory.GetCurrentDirectory(), "solutions", activeEnvironment.Name);
+        var solutionsFolder = Path.Combine(Directory.GetCurrentDirectory(), "solutions");
+        var environmentFolder = Path.Combine(solutionsFolder, activeEnvironment.Name);
         Directory.CreateDirectory(environmentFolder);
+        var jsConfigPath = EnsureSolutionsJsConfig(solutionsFolder);
 
         var versionToken = SanitizeVersionToken(solution.Version);
         var managedToken = exportManaged ? "managed" : "unmanaged";
@@ -103,9 +106,16 @@ public sealed class BackupSolutionCommand : IToolCommand
             solution.ModifiedOn,
             exportedAt);
         var indexPath = componentIndexWriter.Write(unpackFolder, componentEntries, summary);
+        var webResourceManifestPath = WebResourceManifestGenerator.Generate(
+            unpackFolder,
+            solution.UniqueName,
+            activeEnvironment.Name,
+            exportedAt);
 
         await context.Output.WriteLineAsync($"Solution backup created: {zipPath}");
         await context.Output.WriteLineAsync($"Solution unpacked: {unpackFolder}");
+        await context.Output.WriteLineAsync($"JS config available: {jsConfigPath}");
+        await context.Output.WriteLineAsync($"Web resource manifest generated: {webResourceManifestPath}");
         await context.Output.WriteLineAsync($"Customization components generated: {componentCount}");
         await context.Output.WriteLineAsync($"Component index generated: {indexPath}");
         try
@@ -119,6 +129,40 @@ public sealed class BackupSolutionCommand : IToolCommand
         }
 
         return 0;
+    }
+
+    private static string EnsureSolutionsJsConfig(string solutionsFolder)
+    {
+        Directory.CreateDirectory(solutionsFolder);
+
+        var jsConfigPath = Path.Combine(solutionsFolder, "jsconfig.json");
+        if (File.Exists(jsConfigPath))
+        {
+            return jsConfigPath;
+        }
+
+        const string jsConfig = """
+        {
+          "compilerOptions": {
+            "checkJs": true,
+            "target": "ES2020",
+            "types": [
+              "xrm"
+            ]
+          },
+          "include": [
+            "**/*.js"
+          ],
+          "exclude": [
+            "node_modules",
+            "bin",
+            "obj"
+          ]
+        }
+        """;
+
+        File.WriteAllText(jsConfigPath, jsConfig);
+        return jsConfigPath;
     }
 
     private static string SanitizeVersionToken(string version)
@@ -621,4 +665,3 @@ public sealed class BackupSolutionCommand : IToolCommand
     }
 
 }
-
