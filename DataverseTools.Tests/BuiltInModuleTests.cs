@@ -39,6 +39,14 @@ public class BuiltInModuleTests
     }
 
     [Fact]
+    public void BuiltInModule_DoesNotRegisterExportSolution()
+    {
+        var commands = new BuiltInModule().GetCommands();
+
+        Assert.DoesNotContain(commands, command => command.Name.Equals("Export-Solution", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task AddEnvironment_AddsEnvironmentAndPersistsConfiguration()
     {
         var output = new StringWriter();

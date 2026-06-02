@@ -35,7 +35,7 @@ public static class CliInfo
             Examples:
               dataverse-tools
               dataverse-tools List-Command
-              dataverse-tools Get-Help -Name Export-Solution
+              dataverse-tools Get-Help -Name Export-SolutionWorkspace
               dataverse-tools Use-Environment -Name dev
             """;
     }

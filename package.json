@@ -1,0 +1,26 @@
+{
+  "name": "dataversetools",
+  "version": "1.0.0",
+  "description": "Open source, PowerShell-style CLI for Dynamics 365 / Dataverse administrators.",
+  "main": "tmp-securityrolematrix.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vesterwang/DataverseTools.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/vesterwang/DataverseTools/issues"
+  },
+  "homepage": "https://github.com/vesterwang/DataverseTools#readme",
+  "devDependencies": {
+    "@types/xrm": "^9.0.94"
+  }
+}
