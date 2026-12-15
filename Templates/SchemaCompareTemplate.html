@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dataverse Schema Comparison</title>
+    <link rel="stylesheet" href="./SharedStyles.css" />
+    <link rel="stylesheet" href="./SchemaCompareTemplate.css" />
+</head>
+<body class="dvt-schema-compare">
+<main>
+    <header class="panel header">
+        <h1>Dataverse Schema Comparison</h1>
+        <p class="muted">Choose a table in each environment to compare published metadata.</p>
+    </header>
+    <form id="compareForm" class="panel header">
+        <fieldset id="pickers">
+            <legend>Tables to compare</legend>
+            <div class="schema-pickers">
+                <div>
+                    <label id="leftLabel" for="leftTable">Environment 1</label>
+                    <input id="leftTable" list="leftOptions" autocomplete="off" placeholder="Search or select a table" required />
+                    <datalist id="leftOptions"></datalist>
+                </div>
+                <div>
+                    <label id="rightLabel" for="rightTable">Environment 2</label>
+                    <input id="rightTable" list="rightOptions" autocomplete="off" placeholder="Search or select a table" required />
+                    <datalist id="rightOptions"></datalist>
+                </div>
+            </div>
+            <div class="controls-row">
+                <button id="compareButton" type="submit" disabled>Compare</button>
+                <button id="matchButton" type="button" disabled>Select matching table on right</button>
+            </div>
+        </fieldset>
+        <fieldset id="itemTypes" class="controls-row schema-filters">
+            <legend>Item Type</legend>
+            <label><input type="checkbox" value="Column" checked /> Column</label>
+            <label><input type="checkbox" value="Relationship" checked /> Relationship</label>
+        </fieldset>
+        <div class="controls-row schema-actions">
+            <button id="exportButton" type="button" disabled>Export CSV</button>
+            <button id="closeButton" class="dvt-close-button" type="button">Close</button>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+    </form>
+    <section id="comparisonSummary" class="panel header schema-summary" aria-label="Comparison summary" hidden>
+        <div id="resultStatuses" class="summary-grid" role="group" aria-label="Result status filters">
+            <button type="button" class="summary-item" data-result="changed" aria-pressed="true" aria-controls="results">
+                <span class="summary-label">Changed</span>
+                <span class="summary-value"></span>
+            </button>
+            <button type="button" class="summary-item" data-result="left-only" aria-pressed="true" aria-controls="results">
+                <span id="leftOnlySummaryLabel" class="summary-label"></span>
+                <span class="summary-value"></span>
+            </button>
+            <button type="button" class="summary-item" data-result="right-only" aria-pressed="true" aria-controls="results">
+                <span id="rightOnlySummaryLabel" class="summary-label"></span>
+                <span class="summary-value"></span>
+            </button>
+            <button type="button" class="summary-item" data-result="unchanged" aria-pressed="false" aria-controls="results">
+                <span class="summary-label">Unchanged</span>
+                <span class="summary-value"></span>
+            </button>
+        </div>
+        <fieldset id="nameFilters" class="schema-name-filters">
+            <legend>Name filters</legend>
+            <div class="schema-name-filter-grid">
+                <label for="displayNameFilter">Display Name
+                    <input type="search" id="displayNameFilter" placeholder="Search display names" />
+                </label>
+                <label for="schemaNameFilter">Schema Name
+                    <input type="search" id="schemaNameFilter" placeholder="Search schema names" />
+                </label>
+                <label for="sharedNameFilter">Name mismatch
+                    <select id="sharedNameFilter">
+                        <option value="">Any names</option>
+                        <option value="displayName">Same display name, different schema name</option>
+                        <option value="schemaName">Same schema name, different display name</option>
+                    </select>
+                </label>
+            </div>
+        </fieldset>
+        <p id="summaryShown" class="muted schema-summary-shown" role="status"></p>
+    </section>
+    <section id="results" class="panel header schema-results" aria-label="Schema comparison results" hidden>
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Type</th>
+                    <th scope="col">Display Name</th>
+                    <th scope="col">Schema Name</th>
+                    <th id="leftHeading" scope="col">Environment 1</th>
+                    <th id="rightHeading" scope="col">Environment 2</th>
+                    <th scope="col">Result</th>
+                </tr>
+            </thead>
+            <tbody id="comparisonRows"></tbody>
+        </table>
+    </section>
+</main>
+<script id="environments" type="application/json">{{ENVIRONMENTS_JSON}}</script>
+<script src="./TemplateJsHelpers.js"></script>
+<script src="./SharedScripts.js"></script>
+<script src="./SchemaCompareTemplate.js"></script>
+</body>
+</html>
