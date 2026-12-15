@@ -115,6 +115,35 @@
   overflow-wrap: anywhere;
 }
 
+.schema-results .schema-sort {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.schema-sort span::after {
+  content: "\2195";
+  color: var(--dvt-muted);
+}
+
+.schema-results th[aria-sort="ascending"] .schema-sort span::after {
+  content: "\2191";
+  color: var(--dvt-accent);
+}
+
+.schema-results th[aria-sort="descending"] .schema-sort span::after {
+  content: "\2193";
+  color: var(--dvt-accent);
+}
+
 .schema-results tr > :is(:first-child, :last-child) {
   width: 1%;
   white-space: nowrap;
