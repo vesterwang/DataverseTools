@@ -32,13 +32,26 @@ test("reports one-sided items once and does not pair relationships with columns"
   assert.equal(formatProperties(rows[1], "right"), "Type: One-to-many");
 });
 
-test("keeps both names visible for an item whose display or schema name changed", () => {
+test("keeps the original Env1 display name and shows both labels in the change details", () => {
   const left = [column("reference", { displayName: "Old label", schemaName: "Reference" })];
   const right = [column("reference", { displayName: "New label", schemaName: "reference" })];
 
   const [row] = compareSchema(left, right);
-  assert.equal(row.displayName, "Old label -> New label");
+  assert.equal(row.displayName, "Old label");
   assert.equal(row.schemaName, "Reference -> reference");
+  assert.match(formatProperties(row, "left"), /Display Name: Old label/);
+  assert.match(formatProperties(row, "right"), /Display Name: New label/);
+});
+
+test("uses Env2's display name for Env2-only rows but does not replace a blank Env1 label", () => {
+  const left = [column("paired", { displayName: null, schemaName: "Paired" })];
+  const right = [
+    column("paired", { displayName: "New label", schemaName: "Paired" }),
+    column("right_only", { displayName: "Env2 only", schemaName: "Right_Only" })
+  ];
+
+  assert.deepEqual(compareSchema(left, right).map(row => [row.schemaName, row.displayName]),
+    [["Paired", ""], ["Right_Only", "Env2 only"]]);
 });
 
 test("combines selected summary statuses with item types and shows none when all tabs are off", () => {
@@ -79,6 +92,7 @@ test("finds both cross-environment name mismatch patterns without merging differ
   const named = (logicalName, displayName, schemaName) => column(logicalName, { displayName, schemaName });
   const left = [
     named("dev_reference", "Reference", "Dev_Reference"),
+    named("dev_amount", "Amount", "Dev_Amount"),
     named("title", "Old title", "Title"),
     named("unchanged", "Unchanged", "Unchanged"),
     named("no_label", null, "MissingLabel"),
@@ -87,6 +101,7 @@ test("finds both cross-environment name mismatch patterns without merging differ
   ];
   const right = [
     named("test_reference", "Reference", "Test_Reference"),
+    named("test_amount", "Amount", "Test_Amount"),
     named("title", "New title", "Title"),
     named("unchanged", "Unchanged", "Unchanged"),
     named("right_label", "Has a label", "MissingLabel")
@@ -97,10 +112,33 @@ test("finds both cross-environment name mismatch patterns without merging differ
 
   assert.deepEqual(filterComparison(rows, types, statuses, { sharedName: "displayName" })
     .map(row => [row.schemaName, row.result]), [
+    ["Dev_Amount", "left-only"], ["Test_Amount", "right-only"],
     ["Dev_Reference", "left-only"], ["Test_Reference", "right-only"]
   ]);
   assert.deepEqual(filterComparison(rows, types, statuses, { sharedName: "schemaName" })
-    .map(row => [row.displayName, row.result]), [["Old title -> New title", "changed"]]);
+    .map(row => [row.displayName, row.result]), [["Old title", "changed"]]);
+});
+
+test("classifies changed rows by their own names, not another field's matching label", () => {
+  const named = (logicalName, displayName, schemaName) => column(logicalName, { displayName, schemaName });
+  const left = [
+    named("description", "Description", "Description"),
+    named("need", "Need", "Need"),
+    named("budget", "Budget", "Budget")
+  ];
+  const right = [
+    named("description", "Need", "Description"),
+    named("need", "Need Code", "Need"),
+    named("budget", "Budget", "budget")
+  ];
+  const rows = compareSchema(left, right);
+  const types = new Set(["Column"]);
+  const statuses = new Set(["changed"]);
+
+  assert.deepEqual(filterComparison(rows, types, statuses, { sharedName: "displayName" })
+    .map(row => row.schemaName), ["Budget -> budget"]);
+  assert.deepEqual(filterComparison(rows, types, statuses, { sharedName: "schemaName" })
+    .map(row => row.schemaName), ["Description", "Need"]);
 });
 
 test("shows full property details for items in the Unchanged tab", () => {
@@ -109,6 +147,24 @@ test("shows full property details for items in the Unchanged tab", () => {
 
   assert.equal(item.result, "unchanged");
   assert.equal(formatProperties(item, "left"), "Type: Money\nRequired Level: None");
+});
+
+test("sorts filtered rows by either name in both directions, with unnamed values last", () => {
+  const rows = compareSchema([
+    column("zebra", { displayName: "Alpha", schemaName: "Zebra" }),
+    column("apple", { displayName: "Beta", schemaName: "Apple" }),
+    column("no_label", { displayName: null, schemaName: "Middle" }),
+    column("exclude", { displayName: "Aardvark", schemaName: "Excluded" })
+  ], [column("exclude", { displayName: "Aardvark", schemaName: "Excluded" })]);
+  const types = new Set(["Column"]);
+  const statuses = new Set(["left-only"]);
+  const order = (key, direction) => filterComparison(rows, types, statuses, {}, { key, direction })
+    .map(row => row.schemaName);
+
+  assert.deepEqual(order("displayName", 1), ["Zebra", "Apple", "Middle"]);
+  assert.deepEqual(order("displayName", -1), ["Apple", "Zebra", "Middle"]);
+  assert.deepEqual(order("schemaName", 1), ["Apple", "Middle", "Zebra"]);
+  assert.deepEqual(order("schemaName", -1), ["Zebra", "Middle", "Apple"]);
 });
 
 test("exports quoted multiline data and preserves labels as text in spreadsheets", () => {

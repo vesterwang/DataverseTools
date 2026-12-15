@@ -1,5 +1,7 @@
 "use strict";
 
+const defaultSort = { key: "displayName", direction: 1 };
+
 function indexColumnNames(items) {
   const index = { displayName: new Map(), schemaName: new Map() };
   for (const { category, properties: { displayName, schemaName } } of items) {
@@ -39,6 +41,7 @@ function compareSchema(left, right) {
     const leftItem = leftItems.get(itemKey);
     const rightItem = rightItems.get(itemKey);
     const { category } = leftItem ?? rightItem;
+    const displayNames = [leftItem?.properties.displayName, rightItem?.properties.displayName];
     function pairedName(getName) {
       const left = getName(leftItem) || null;
       const right = getName(rightItem) || null;
@@ -56,12 +59,22 @@ function compareSchema(left, right) {
 
     return {
       category,
-      displayName: pairedName(item => item?.properties.displayName),
+      displayName: (leftItem ? displayNames[0] : displayNames[1]) ?? "",
+      displayNames,
       schemaName: pairedName(item => item && (item.properties.schemaName ?? (category === "Relationship" ? item.name : null))),
       nameMismatches: ["displayName", "schemaName"].filter(sharedName => {
+        if (category !== "Column") return false;
         const differentName = sharedName === "displayName" ? "schemaName" : "displayName";
-        return hasNameMismatch(leftItem, rightNames, sharedName, differentName)
-          || hasNameMismatch(rightItem, leftNames, sharedName, differentName);
+        if (!leftItem || !rightItem) {
+          return hasNameMismatch(leftItem, rightNames, sharedName, differentName)
+            || hasNameMismatch(rightItem, leftNames, sharedName, differentName);
+        }
+
+        const shared = leftItem.properties[sharedName];
+        const leftValue = leftItem.properties[differentName];
+        const rightValue = rightItem.properties[differentName];
+        return shared?.trim() && shared === rightItem.properties[sharedName]
+          && leftValue?.trim() && rightValue?.trim() && leftValue !== rightValue;
       }),
       properties,
       result: !rightItem ? "left-only" : !leftItem ? "right-only"
@@ -70,13 +83,18 @@ function compareSchema(left, right) {
   });
 }
 
-function filterComparison(rows, types, statuses, { displayName = "", schemaName = "", sharedName = "" } = {}) {
+function filterComparison(rows, types, statuses, { displayName = "", schemaName = "", sharedName = "" } = {},
+  { key, direction } = defaultSort) {
   const displayQuery = displayName.trim().toLowerCase();
   const schemaQuery = schemaName.trim().toLowerCase();
+  const secondary = key === "displayName" ? "schemaName" : "displayName";
   return rows.filter(row => types.has(row.category) && statuses.has(row.result)
-    && (!displayQuery || row.displayName.toLowerCase().includes(displayQuery))
+    && (!displayQuery || row.displayNames.some(name => name?.toLowerCase().includes(displayQuery)))
     && (!schemaQuery || row.schemaName.toLowerCase().includes(schemaQuery))
-    && (!sharedName || row.nameMismatches.includes(sharedName)));
+    && (!sharedName || row.nameMismatches.includes(sharedName)))
+    .sort((left, right) => Number(!left[key]) - Number(!right[key])
+      || direction * (left[key] ?? "").localeCompare(right[key] ?? "")
+      || (left[secondary] ?? "").localeCompare(right[secondary] ?? ""));
 }
 
 function summarizeComparison(items, types) {
@@ -132,6 +150,7 @@ function startSchemaCompare() {
   const status = byId("status");
   const summary = byId("comparisonSummary");
   const results = byId("results");
+  const sortButtons = [...results.querySelectorAll("[data-sort]")];
   const rows = byId("comparisonRows");
   const matchButton = byId("matchButton");
   const compareButton = byId("compareButton");
@@ -152,6 +171,7 @@ function startSchemaCompare() {
       || table.logicalName.toLowerCase() === value);
   };
   let comparison = null;
+  let sort = defaultSort;
   let visibleRows = [];
   let closed = false;
 
@@ -210,7 +230,7 @@ function startSchemaCompare() {
       schemaName: schemaNameFilter.value.trim(),
       sharedName: sharedNameFilter.value
     };
-    const visible = filterComparison(comparison, types, statuses, names);
+    const visible = filterComparison(comparison, types, statuses, names, sort);
     visibleRows = visible.map(item => [
       item.category, item.displayName, item.schemaName,
       formatProperties(item, "left"), formatProperties(item, "right"),
@@ -263,6 +283,21 @@ function startSchemaCompare() {
   displayNameFilter.addEventListener("input", renderComparison);
   schemaNameFilter.addEventListener("input", renderComparison);
   sharedNameFilter.addEventListener("change", renderComparison);
+  for (const button of sortButtons) {
+    button.addEventListener("click", () => {
+      const key = button.dataset.sort;
+      sort = { key, direction: sort.key === key ? -sort.direction : 1 };
+      for (const control of sortButtons) {
+        const header = control.closest("th");
+        if (control === button) {
+          header.setAttribute("aria-sort", sort.direction === 1 ? "ascending" : "descending");
+        } else {
+          header.removeAttribute("aria-sort");
+        }
+      }
+      renderComparison();
+    });
+  }
   for (const tab of statusTabs) {
     tab.addEventListener("click", () => {
       tab.setAttribute("aria-pressed", tab.getAttribute("aria-pressed") === "true" ? "false" : "true");
@@ -292,6 +327,7 @@ function startSchemaCompare() {
       itemTypes.disabled = true;
       nameFilters.disabled = true;
       for (const tab of statusTabs) tab.disabled = true;
+      for (const button of sortButtons) button.disabled = true;
       exportButton.disabled = true;
       status.textContent = "Schema comparison stopped. You can close this tab.";
       window.close();
