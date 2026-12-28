@@ -10,7 +10,7 @@ dotnet build
 
 ## Load into CLI
 
-Copy the built plugin DLL to `DataverseTools.Cli\bin\<configuration>\net8.0\plugins`.
+Copy the built plugin DLL to `DataverseTools.Cli\bin\<configuration>\net10.0\plugins`.
 
 The command made available by this plugin is:
 

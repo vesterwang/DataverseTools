@@ -84,15 +84,16 @@ graph TB
 
 ## Prerequisites (.NET SDK)
 
-DataverseTools targets `.NET 8` (`net8.0`).
+DataverseTools targets .NET 10 (`net10.0`).
 
-- Required for all platforms: install **.NET 8 SDK** (8.0.x).
+- To build from source, install the **.NET 10 SDK** or a newer SDK that supports targeting `net10.0`.
+- To run the CLI or tests, install the **.NET 10 runtime**. The .NET 10 SDK includes it.
 - Optional/legacy note: **.NET Framework** applies to Windows-only legacy apps and is **not required** to build or run this repository.
 
 ### Windows
 
-1. Install .NET 8 SDK:
-    - https://dotnet.microsoft.com/en-us/download/dotnet/8.0
+1. Install the .NET 10 SDK:
+    - https://dotnet.microsoft.com/en-us/download/dotnet/10.0
 2. (Optional) If you also maintain legacy .NET Framework apps, install/update .NET Framework Developer Pack:
     - https://dotnet.microsoft.com/en-us/download/dotnet-framework
 
@@ -105,13 +106,8 @@ dotnet --list-sdks
 
 ### macOS
 
-1. Install .NET 8 SDK:
-    - https://dotnet.microsoft.com/en-us/download/dotnet/8.0
-    - or with Homebrew:
-
-```bash
-brew install --cask dotnet-sdk
-```
+1. Install the .NET 10 SDK:
+    - https://dotnet.microsoft.com/en-us/download/dotnet/10.0
 
 2. Add `dotnet` to `PATH` if needed (depends on installer and shell profile).
 
@@ -490,6 +486,7 @@ Manage Dataverse solutions with these commands:
 
 - `List-Solution [-Name <solutionName>]` - lists solutions in the active environment and optionally filters by solution name.
 - `Get-Solution -UniqueName <name>` - shows one solution by unique name.
+- `Open-SolutionSettings` - opens a browser where you choose a solution to review its environment variables, connection references, deletion dependencies, and possible duplicates, or generate a deployment settings template.
 - `Export-SolutionWorkspace -Solution <name>` - exports a version-tagged zip (with managed/unmanaged tag derived from the solution metadata) and unpacks to `./solutions/<activeEnvironment>/<solution>/`, creates `./solutions/jsconfig.json` when missing for Xrm IntelliSense across all backed-up JavaScript files, generates `webresources.manifest.json` for local web resource sync, generates `components/*` JSON from `customizations.xml` (including `AppModuleSiteMaps` named from localized description), normalizes GUID-like artifact names, applies file extensions to `WebResources` based on Dataverse web resource type, creates `index.html` with a solution summary section (version, last updated timestamp, export timestamp, environment, clickable environment URL, and solution identifiers), a component-type table of contents, links to local files, and an `Open Power Apps` link to the solution page (`https://make.powerapps.com/environments/<environmentId>/solutions/<solutionId>` when environment id is resolvable), and opens the index page automatically in your default browser.
 - `Sync-WebResources -Solution <name>` - finds `./solutions/<activeEnvironment>/<solution>/webresources.manifest.json`, asks users to run `Export-SolutionWorkspace` first when the backup folder or manifest is missing, previews new/updated/deleted local web resources against Dataverse, asks for inline confirmation, creates/updates/deletes resources, removes successfully deleted resources from the manifest, and publishes changed resources.
 - `Import-Solution -Path <zipPath> [-OverwriteUnmanagedCustomizations <true|false>] [-PublishWorkflows <true|false>] [-HoldingSolution <true|false>]` - imports a solution package.
@@ -501,11 +498,52 @@ Examples:
 List-Solution
 List-Solution -Name core
 Get-Solution -UniqueName contoso_core
+Open-SolutionSettings
 Export-SolutionWorkspace -Solution contoso_core
 Sync-WebResources -Solution contoso_core
 Import-Solution -Path .\export\contoso_core.zip
 Deploy-Solution -UniqueName contoso_core -Source dev -Destination test -Managed true -Path .\export\contoso_core_managed.zip
 ```
+
+### Solution settings
+
+`Open-SolutionSettings` takes no parameters. Choose a solution from the active environment in the browser's **Solution** dropdown to load its review.
+The browser shows separate environment variable definition and connection reference tables,
+including display names, schema/logical names, IDs, types, managed status, and expandable dependency
+details. Expand a dependency count to see object names, links where available, and statuses.
+If an object cannot be resolved, the review shows its component type and ID instead.
+
+- Both lists start collapsed. Click a list heading to expand or collapse it.
+- Click **Generate deployment settings template** to download `<solution>.deployment-settings.json`.
+  The JSON contains `EnvironmentVariables` (`SchemaName`, blank `Value`) and `ConnectionReferences`
+  (`LogicalName`, blank `ConnectionId`, source `ConnectorId`). Fill in target-environment values and
+  connection IDs before deployment; update connector IDs for target-specific custom connectors.
+  Generation works for managed and unmanaged solutions and does not read or export current/default
+  variable values or source connection IDs.
+- Click **Component**, **Type**, or **Dependencies** to sort either table. Type shows the
+  variable's data type or the connection reference's connector. Unknown values sort last.
+- Dependencies are retrieved using Dataverse `RetrieveDependenciesForDelete`, across the
+  environment rather than only the selected solution. These are deletion-blocking dependencies,
+  not a list of components the item itself requires.
+- **Delete** appears only for unmanaged items with a successful dependency check returning zero
+  dependencies. Managed solutions are read-only; dependency lookup errors block deletion.
+- Each deletion requires confirmation and rechecks solution membership, managed status, and
+  dependencies on the server. Dataverse still enforces privileges and final dependency checks.
+- **Deletion is permanent and environment-wide**, affecting every solution containing the item.
+  It does not merely remove solution membership. Back up/export the solution before cleanup.
+  Environment variable values are not displayed or separately deleted by this tool.
+- Possible duplicates have the same nonblank, trimmed display name, case-insensitively, within
+  the same component type in the selected solution. This is a review hint, not proof that
+  settings or connections are interchangeable. There is no automatic or bulk deletion.
+- The review scans published and unpublished JavaScript web resources in the selected solution for
+  literal environment-variable schema names and definition IDs (case-insensitive). See **Possible JavaScript references**
+  under Dependencies for matches. Links open the published JavaScript file, not the editor.
+  For a draft or an unpublished-only resource, open it from the solution's Web resources list in Power Apps.
+  Matches can be in comments or strings; dynamic references and resources outside the solution are not detected.
+  The dependency column still sorts by the Dataverse count.
+- A JavaScript match or incomplete scan blocks environment-variable deletion. The server repeats
+  the scan before deleting. Zero tracked dependencies and zero JavaScript matches do **not** guarantee that an item is unused.
+- Use **Refresh review** after changes; close the UI or press Ctrl+C to stop the local server.
 
 Web resource workflow:
 
@@ -695,7 +733,7 @@ Use plugins when you want custom commands without modifying built-in command cod
 1. Create a plugin project and reference `DataverseTools.Core`:
 
 ```powershell
-dotnet new classlib -n DataverseTools.Plugin.MyTools -f net8.0
+dotnet new classlib -n DataverseTools.Plugin.MyTools -f net10.0
 dotnet add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj reference DataverseTools.Core/DataverseTools.Core.csproj
 dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
 ```
@@ -776,7 +814,7 @@ Argument attributes:
 
 ```powershell
 dotnet build DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
-Copy-Item DataverseTools.Plugin.MyTools/bin/Debug/net8.0/DataverseTools.Plugin.MyTools.dll .\plugins\
+Copy-Item DataverseTools.Plugin.MyTools/bin/Debug/net10.0/DataverseTools.Plugin.MyTools.dll .\plugins\
 ```
 
 4. Start CLI and verify command discovery:

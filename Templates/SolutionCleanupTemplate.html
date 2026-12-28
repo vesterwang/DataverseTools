@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Solution Settings</title>
+  <link rel="stylesheet" href="./SharedStyles.css" />
+  <link rel="stylesheet" href="./SolutionCleanupTemplate.css" />
+</head>
+<body>
+  <main class="cleanup-layout">
+    <header class="panel header">
+      <h1>Solution Settings</h1>
+      <p id="environment" class="muted"></p>
+      <p>Deletion removes the component from the entire environment, not just this solution.
+        Back up your solution first. The JavaScript scan checks literal references in this solution only.
+        It cannot detect dynamically built references or consumers outside the solution.</p>
+      <p>Possible duplicates share a display name within the same type (case-insensitive).
+        They are warnings, not proof of equivalence; nothing is deleted automatically.</p>
+      <div class="controls-row">
+        <label for="solution">Solution</label>
+        <select id="solution" disabled>
+          <option value="">-- Select a solution --</option>
+        </select>
+        <button id="refresh" type="button" disabled>Refresh review</button>
+        <button id="deployment-settings" type="button" disabled>Generate deployment settings template</button>
+        <button id="close" type="button" class="dvt-close-button">Close</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </header>
+    <div id="items"></div>
+  </main>
+  <script src="./SharedScripts.js"></script>
+  <script src="./TemplateUiRuntime.js"></script>
+  <script>window.DataverseToolsTemplateConfig = {{CONFIG_JSON}};</script>
+  <script src="./SolutionCleanupTemplate.js"></script>
+</body>
+</html>
