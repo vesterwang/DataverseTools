@@ -46,7 +46,7 @@ Category is derived automatically:
 Create a new plugin project and add one command:
 
 ```powershell
-dotnet new classlib -n DataverseTools.Plugin.MyTools -f net8.0
+dotnet new classlib -n DataverseTools.Plugin.MyTools -f net10.0
 dotnet add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj reference DataverseTools.Core/DataverseTools.Core.csproj
 dotnet sln DataverseTools.sln add DataverseTools.Plugin.MyTools/DataverseTools.Plugin.MyTools.csproj
 ```
