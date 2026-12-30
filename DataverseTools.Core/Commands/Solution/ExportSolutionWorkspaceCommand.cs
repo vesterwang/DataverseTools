@@ -51,7 +51,7 @@ public sealed class ExportSolutionWorkspaceCommand : IToolCommand
     }
 
     public string Name => "Export-SolutionWorkspace";
-    public string Description => "Exports and unpacks a solution from the active environment to a local backup folder.";
+    public string Description => "Backs up a solution from the active environment, exporting both package types for unmanaged solutions.";
     public string Usage => "Usage: Export-SolutionWorkspace -Solution <name>";
 
     [CommandArgument("Solution", Required = true)]
@@ -80,6 +80,15 @@ public sealed class ExportSolutionWorkspaceCommand : IToolCommand
         var managedToken = exportManaged ? "managed" : "unmanaged";
         var zipPath = Path.Combine(environmentFolder, $"{solutionName}_{versionToken}_{managedToken}.zip");
         await File.WriteAllBytesAsync(zipPath, package, cancellationToken);
+        await context.Output.WriteLineAsync($"Solution backup created: {zipPath}");
+
+        if (!exportManaged)
+        {
+            var managedPackage = await operations.ExportSolutionAsync(connection, solutionName, managed: true, cancellationToken);
+            var managedZipPath = Path.Combine(environmentFolder, $"{solutionName}_{versionToken}_managed.zip");
+            await File.WriteAllBytesAsync(managedZipPath, managedPackage, cancellationToken);
+            await context.Output.WriteLineAsync($"Solution backup created: {managedZipPath}");
+        }
 
         var unpackFolder = Path.Combine(environmentFolder, solutionName);
         if (Directory.Exists(unpackFolder))
@@ -112,7 +121,6 @@ public sealed class ExportSolutionWorkspaceCommand : IToolCommand
             activeEnvironment.Name,
             exportedAt);
 
-        await context.Output.WriteLineAsync($"Solution backup created: {zipPath}");
         await context.Output.WriteLineAsync($"Solution unpacked: {unpackFolder}");
         await context.Output.WriteLineAsync($"JS config available: {jsConfigPath}");
         await context.Output.WriteLineAsync($"Web resource manifest generated: {webResourceManifestPath}");
