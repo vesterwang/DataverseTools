@@ -167,6 +167,10 @@ public bool SuppressProgressIndicator => true;    // Don't show progress for UI 
 public bool RequiresActiveEnvironment => false;   // This command doesn't need an environment
 ```
 
+## Optional command arguments
+
+For an optional argument that must have a nonblank value when present, specify `RequiresExplicitValue = true` in its `[CommandArgument(...)]` attribute. This makes the runtime reject a bare option instead of treating it as a switch.
+
 ## Argument value completion (Tab)
 
 For command-specific value suggestions (for example, `-Name <Tab>`), implement `IArgumentValueCompletionProvider` on your command.

@@ -139,15 +139,16 @@ public class SolutionCommandsTests
     }
 
     [Fact]
-    public async Task ExportSolutionWorkspace_Success_ExportsAndUnpacksToEnvironmentFolder()
+    public async Task ExportSolutionWorkspace_UnmanagedSolution_ExportsBothZipsAndUnpacksUnmanagedWorkspace()
     {
         var output = new StringWriter();
-        bool? exportedAsManaged = null;
+        var exportRequests = new List<bool>();
         var launcher = new FakeFileLauncher();
-        var packageBytes = CreateZipPackage(
+        var unmanagedPackage = CreateZipPackage(
             ("customizations.xml", CreateCustomizationsXml()),
             ("WebResources/con_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB", "console.log('x');"),
             ("Workflows/ConverttoAccount-3D5F57AF-3087-EE11-8179-0022480AE573.xaml", "<Workflow />"));
+        var managedPackage = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
         var operations = new FakeSolutionCommandOperations
         {
             GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
@@ -161,8 +162,8 @@ public class SolutionCommandsTests
                     new DateTimeOffset(2024, 12, 31, 23, 59, 58, TimeSpan.Zero))),
             ExportHandler = (_, _, managed, _) =>
             {
-                exportedAsManaged = managed;
-                return Task.FromResult(packageBytes);
+                exportRequests.Add(managed);
+                return Task.FromResult(managed ? managedPackage : unmanagedPackage);
             }
         };
 
@@ -177,7 +178,8 @@ public class SolutionCommandsTests
             var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core", CancellationToken.None);
 
             var environmentFolder = Path.Combine(workingDirectory, "solutions", "dev");
-            var zipPath = Path.Combine(environmentFolder, "contoso_core_1_0_0_21_unmanaged.zip");
+            var unmanagedZipPath = Path.Combine(environmentFolder, "contoso_core_1_0_0_21_unmanaged.zip");
+            var managedZipPath = Path.Combine(environmentFolder, "contoso_core_1_0_0_21_managed.zip");
             var unpackedPath = Path.Combine(environmentFolder, "contoso_core", "customizations.xml");
             var webResourcePath = Path.Combine(environmentFolder, "contoso_core", "WebResources", "con_accountjs.js");
             var webResourceManifestPath = Path.Combine(environmentFolder, "contoso_core", "webresources.manifest.json");
@@ -189,8 +191,9 @@ public class SolutionCommandsTests
             var componentIndexPath = Path.Combine(environmentFolder, "contoso_core", "index.html");
 
             Assert.Equal(0, exitCode);
-            Assert.False(exportedAsManaged);
-            Assert.True(File.Exists(zipPath));
+            Assert.Collection(exportRequests, managed => Assert.False(managed), managed => Assert.True(managed));
+            Assert.Equal(unmanagedPackage, await File.ReadAllBytesAsync(unmanagedZipPath));
+            Assert.Equal(managedPackage, await File.ReadAllBytesAsync(managedZipPath));
             Assert.True(File.Exists(unpackedPath));
             Assert.True(File.Exists(webResourcePath));
             Assert.True(File.Exists(webResourceManifestPath));
@@ -222,7 +225,8 @@ public class SolutionCommandsTests
             Assert.Contains("<dt>Environment URL</dt><dd class=\"url\"><a href=\"https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00\" target=\"_blank\" rel=\"noopener\">https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00</a></dd>", indexHtml);
             Assert.Contains("https://make.powerapps.com/environments/cb5f5353-4c57-e82a-a84f-eb5a9d0a4c00/solutions/", indexHtml);
             Assert.Equal(componentIndexPath, launcher.LastOpenedPath);
-            Assert.Contains("Solution backup created:", output.ToString());
+            Assert.Contains($"Solution backup created: {unmanagedZipPath}", output.ToString());
+            Assert.Contains($"Solution backup created: {managedZipPath}", output.ToString());
             Assert.Contains("Solution unpacked:", output.ToString());
             Assert.Contains("JS config available:", output.ToString());
             Assert.Contains("Web resource manifest generated:", output.ToString());
@@ -237,6 +241,77 @@ public class SolutionCommandsTests
             {
                 Directory.Delete(workingDirectory, recursive: true);
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    public async Task ExportSolutionWorkspace_OutputFolders_CanBeOverriddenIndependently(bool customZip, bool customUnpack, bool singleQuoted)
+    {
+        var output = new StringWriter();
+        var launcher = new FakeFileLauncher();
+        var unmanagedPackage = CreateZipPackage(("customizations.xml", CreateCustomizationsXml()));
+        var managedPackage = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", false, true)),
+            ExportHandler = (_, _, managed, _) => Task.FromResult(managed ? managedPackage : unmanagedPackage)
+        };
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations, launcher));
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-export-folders-{Guid.NewGuid():N}");
+        var solutionsFolder = Path.Combine(workingDirectory, "solutions");
+        var environmentFolder = Path.Combine(solutionsFolder, "dev");
+        var zipFolder = customZip ? Path.Combine(workingDirectory, "ZIP backups") : environmentFolder;
+        var defaultUnpackFolder = Path.Combine(environmentFolder, "contoso_core");
+        var unpackFolder = customUnpack ? Path.Combine(workingDirectory, "unpacked workspace") : defaultUnpackFolder;
+        Directory.CreateDirectory(workingDirectory);
+
+        try
+        {
+            Directory.SetCurrentDirectory(workingDirectory);
+            var exitCode = (customZip, customUnpack, singleQuoted) switch
+            {
+                (true, true, true) => await runtime.ExecuteAsync(
+                    $"Export-SolutionWorkspace -Solution contoso_core -UnpackOutputFolder '{unpackFolder.Replace("'", "''")}' -ZipOutputFolder '{zipFolder.Replace("'", "''")}'",
+                    CancellationToken.None),
+                (true, true, false) => await runtime.ExecuteArgumentsAsync(
+                    ["Export-SolutionWorkspace", "-Solution", "contoso_core", "-ZipOutputFolder", "ZIP backups", "-UnpackOutputFolder", unpackFolder],
+                    CancellationToken.None),
+                (true, false, _) => await runtime.ExecuteAsync(
+                    "Export-SolutionWorkspace -Solution contoso_core -ZipOutputFolder \"ZIP backups\"", CancellationToken.None),
+                _ => await runtime.ExecuteAsync(
+                    $"Export-SolutionWorkspace -Solution contoso_core -UnpackOutputFolder \"{unpackFolder}\"", CancellationToken.None)
+            };
+
+            Assert.Equal(0, exitCode);
+            const string unmanagedFile = "contoso_core_1_0_0_0_unmanaged.zip";
+            const string managedFile = "contoso_core_1_0_0_0_managed.zip";
+            Assert.Equal(unmanagedPackage, await File.ReadAllBytesAsync(Path.Combine(zipFolder, unmanagedFile)));
+            Assert.Equal(managedPackage, await File.ReadAllBytesAsync(Path.Combine(zipFolder, managedFile)));
+            Assert.True(File.Exists(Path.Combine(unpackFolder, "components", "Entities", "Account.json")));
+            Assert.True(File.Exists(Path.Combine(unpackFolder, "webresources.manifest.json")));
+            Assert.True(File.Exists(Path.Combine(customUnpack ? unpackFolder : solutionsFolder, "jsconfig.json")));
+            Assert.Equal(Path.Combine(unpackFolder, "index.html"), launcher.LastOpenedPath);
+            if (customZip)
+            {
+                Assert.False(File.Exists(Path.Combine(environmentFolder, unmanagedFile)));
+                Assert.False(File.Exists(Path.Combine(environmentFolder, managedFile)));
+            }
+
+            if (customUnpack)
+            {
+                Assert.False(Directory.Exists(defaultUnpackFolder));
+            }
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            Directory.Delete(workingDirectory, recursive: true);
         }
     }
 
@@ -293,11 +368,162 @@ public class SolutionCommandsTests
         Assert.Contains("Usage: Export-SolutionWorkspace -Solution <name>", output.ToString());
     }
 
-    [Fact]
-    public async Task ExportSolutionWorkspace_ManagedSolution_UsesManagedZipSuffix()
+    [Theory]
+    [InlineData("-ZipOutputFolder", "ZipOutputFolder")]
+    [InlineData("-UnpackOutputFolder", "UnpackOutputFolder")]
+    [InlineData("-ZipOutputFolder \"\"", "ZipOutputFolder")]
+    [InlineData("-UnpackOutputFolder \"  \"", "UnpackOutputFolder")]
+    public async Task ExportSolutionWorkspace_OutputFolderWithoutValue_ReturnsUsageError(string options, string argumentName)
     {
         var output = new StringWriter();
-        bool? exportedAsManaged = null;
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(new FakeSolutionCommandOperations()));
+
+        var exitCode = await runtime.ExecuteAsync($"Export-SolutionWorkspace -Solution contoso_core {options}", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"Argument '-{argumentName}' requires a value.", output.ToString());
+        Assert.Contains("Usage: Export-SolutionWorkspace", output.ToString());
+    }
+
+    [Fact]
+    public async Task ExportSolutionWorkspace_WhenCustomUnpackFolderIsNotEmpty_LeavesExistingFilesAndDoesNotExport()
+    {
+        var output = new StringWriter();
+        var exportCalled = false;
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", true, true)),
+            ExportHandler = (_, _, _, _) =>
+            {
+                exportCalled = true;
+                return Task.FromResult(CreateZipPackage(("customizations.xml", "<ImportExportXml />")));
+            }
+        };
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations));
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-export-nonempty-{Guid.NewGuid():N}");
+        var unpackFolder = Path.Combine(workingDirectory, "workspace");
+        var zipFolder = Path.Combine(workingDirectory, "backups");
+        Directory.CreateDirectory(unpackFolder);
+        var existingFile = Path.Combine(unpackFolder, "keep.txt");
+
+        try
+        {
+            await File.WriteAllTextAsync(existingFile, "Keep this file");
+
+            var exitCode = await runtime.ExecuteAsync(
+                $"Export-SolutionWorkspace -Solution contoso_core -ZipOutputFolder \"{zipFolder}\" -UnpackOutputFolder \"{unpackFolder}\"",
+                CancellationToken.None);
+
+            Assert.Equal(1, exitCode);
+            Assert.Contains($"Unpack output folder must be new or empty: {unpackFolder}", output.ToString());
+            Assert.Contains("Use -OverwriteUnpackedFiles", output.ToString());
+            Assert.Equal("Keep this file", await File.ReadAllTextAsync(existingFile));
+            Assert.False(Directory.Exists(zipFolder));
+            Assert.False(exportCalled);
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExportSolutionWorkspace_OverwriteWithoutUnpackFolder_ReturnsUsageError()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(new FakeSolutionCommandOperations()));
+
+        var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core -OverwriteUnpackedFiles", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("-OverwriteUnpackedFiles requires -UnpackOutputFolder.", output.ToString());
+        Assert.Contains("Usage: Export-SolutionWorkspace", output.ToString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExportSolutionWorkspace_OverwritePublishesOnlyPreparedExportFiles(bool validExport)
+    {
+        var output = new StringWriter();
+        var launcher = new FakeFileLauncher();
+        var package = CreateZipPackage(
+            ("customizations.xml", validExport ? CreateCustomizationsXml() : "<invalid>"),
+            ("WebResources/con_accountjs8000DE1E-A96B-EE11-8DF0-0022480A40EB", "console.log('new');"));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", true, true)),
+            ExportHandler = (_, _, _, _) => Task.FromResult(package)
+        };
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations, launcher));
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-export-overwrite-{Guid.NewGuid():N}");
+        var zipFolder = Path.Combine(workingDirectory, "backups");
+        var unpackFolder = Path.Combine(workingDirectory, "workspace");
+        var resourceFolder = Path.Combine(unpackFolder, "WebResources");
+        Directory.CreateDirectory(resourceFolder);
+
+        try
+        {
+            var existingResource = Path.Combine(resourceFolder, "con_accountjs.js");
+            var unrelatedFile = Path.Combine(resourceFolder, "keep-8000DE1E-A96B-EE11-8DF0-0022480A40EB.js");
+            var jsConfigPath = Path.Combine(unpackFolder, "jsconfig.json");
+            await File.WriteAllTextAsync(existingResource, "console.log('old');");
+            await File.WriteAllTextAsync(unrelatedFile, "Keep this file");
+            await File.WriteAllTextAsync(jsConfigPath, "{ \"existing\": true }");
+
+            var exitCode = await runtime.ExecuteAsync(
+                $"Export-SolutionWorkspace -Solution contoso_core -ZipOutputFolder '{zipFolder.Replace("'", "''")}' "
+                + $"-UnpackOutputFolder '{unpackFolder.Replace("'", "''")}' -OverwriteUnpackedFiles",
+                CancellationToken.None);
+
+            Assert.Equal(validExport ? 0 : 1, exitCode);
+            Assert.Equal(validExport ? "console.log('new');" : "console.log('old');", await File.ReadAllTextAsync(existingResource));
+            Assert.Equal("Keep this file", await File.ReadAllTextAsync(unrelatedFile));
+            Assert.Equal("{ \"existing\": true }", await File.ReadAllTextAsync(jsConfigPath));
+            Assert.Empty(Directory.GetDirectories(unpackFolder, ".dvt-export-*"));
+
+            var indexPath = Path.Combine(unpackFolder, "index.html");
+            if (validExport)
+            {
+                Assert.Equal(indexPath, launcher.LastOpenedPath);
+                Assert.Contains("components/Entities/Account.json", await File.ReadAllTextAsync(indexPath));
+                Assert.True(File.Exists(Path.Combine(unpackFolder, "webresources.manifest.json")));
+            }
+            else
+            {
+                Assert.Contains("Command failed:", output.ToString());
+                Assert.False(File.Exists(Path.Combine(unpackFolder, "customizations.xml")));
+                Assert.Null(launcher.LastOpenedPath);
+            }
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExportSolutionWorkspace_WhenZipFolderIsInsideDefaultUnpackFolder_RejectsIt()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(new FakeSolutionCommandOperations()));
+        var zipFolder = Path.Combine("solutions", "dev", "contoso_core", "backups");
+
+        var exitCode = await runtime.ExecuteAsync(
+            $"Export-SolutionWorkspace -Solution contoso_core -ZipOutputFolder \"{zipFolder}\"", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("The ZIP output folder cannot be the unpack folder or a subfolder of it.", output.ToString());
+        Assert.Contains("Usage: Export-SolutionWorkspace", output.ToString());
+    }
+
+    [Fact]
+    public async Task ExportSolutionWorkspace_ManagedSolution_ExportsOnlyManagedZip()
+    {
+        var output = new StringWriter();
+        var exportRequests = new List<bool>();
         var launcher = new FakeFileLauncher();
         var packageBytes = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
         var operations = new FakeSolutionCommandOperations
@@ -306,7 +532,7 @@ public class SolutionCommandsTests
                 new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core Managed", "2.5.0.0", true, true)),
             ExportHandler = (_, _, managed, _) =>
             {
-                exportedAsManaged = managed;
+                exportRequests.Add(managed);
                 return Task.FromResult(packageBytes);
             }
         };
@@ -320,11 +546,13 @@ public class SolutionCommandsTests
         {
             Directory.SetCurrentDirectory(workingDirectory);
             var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core_managed", CancellationToken.None);
-            var zipPath = Path.Combine(workingDirectory, "solutions", "dev", "contoso_core_managed_2_5_0_0_managed.zip");
+            var environmentFolder = Path.Combine(workingDirectory, "solutions", "dev");
+            var zipPath = Path.Combine(environmentFolder, "contoso_core_managed_2_5_0_0_managed.zip");
 
             Assert.Equal(0, exitCode);
-            Assert.True(exportedAsManaged);
+            Assert.True(Assert.Single(exportRequests));
             Assert.True(File.Exists(zipPath));
+            Assert.False(File.Exists(Path.Combine(environmentFolder, "contoso_core_managed_2_5_0_0_unmanaged.zip")));
         }
         finally
         {
@@ -423,6 +651,46 @@ public class SolutionCommandsTests
 
         Assert.Equal(1, exitCode);
         Assert.Contains("Solution 'missing_solution' not found.", output.ToString());
+    }
+
+    [Fact]
+    public async Task ExportSolutionWorkspace_WhenManagedExportFails_ReportsFailureAndKeepsUnmanagedZip()
+    {
+        var output = new StringWriter();
+        var launcher = new FakeFileLauncher();
+        var unmanagedPackage = CreateZipPackage(("customizations.xml", "<ImportExportXml />"));
+        var operations = new FakeSolutionCommandOperations
+        {
+            GetHandler = (_, uniqueName, _) => Task.FromResult<SolutionSummary?>(
+                new SolutionSummary(Guid.NewGuid(), uniqueName, "Contoso Core", "1.0.0.0", false, true)),
+            ExportHandler = (_, _, managed, _) => managed
+                ? Task.FromException<byte[]>(new InvalidOperationException("Managed export rejected."))
+                : Task.FromResult(unmanagedPackage)
+        };
+        var runtime = CreateRuntimeWithActiveEnvironment(output, new ExportSolutionWorkspaceCommand(operations, launcher));
+        var originalCurrentDirectory = Directory.GetCurrentDirectory();
+        var workingDirectory = Path.Combine(Path.GetTempPath(), $"dvt-backup-managed-failure-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workingDirectory);
+
+        try
+        {
+            Directory.SetCurrentDirectory(workingDirectory);
+            var exitCode = await runtime.ExecuteAsync("Export-SolutionWorkspace -Solution contoso_core", CancellationToken.None);
+            var environmentFolder = Path.Combine(workingDirectory, "solutions", "dev");
+            var unmanagedZipPath = Path.Combine(environmentFolder, "contoso_core_1_0_0_0_unmanaged.zip");
+
+            Assert.Equal(1, exitCode);
+            Assert.Contains($"Solution backup created: {unmanagedZipPath}", output.ToString());
+            Assert.Contains("Command failed: Managed export rejected.", output.ToString());
+            Assert.Equal(unmanagedPackage, await File.ReadAllBytesAsync(unmanagedZipPath));
+            Assert.False(File.Exists(Path.Combine(environmentFolder, "contoso_core_1_0_0_0_managed.zip")));
+            Assert.Null(launcher.LastOpenedPath);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCurrentDirectory);
+            Directory.Delete(workingDirectory, recursive: true);
+        }
     }
 
     [Fact]

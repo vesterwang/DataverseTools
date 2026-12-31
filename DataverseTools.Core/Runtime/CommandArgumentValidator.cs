@@ -5,6 +5,13 @@ namespace DataverseTools.Core.Runtime;
 public static class CommandArgumentValidator
 {
     public static bool TryValidate(IToolCommand command, IReadOnlyDictionary<string, string> arguments, out string? error)
+        => TryValidate(command, arguments, implicitArguments: null, out error);
+
+    internal static bool TryValidate(
+        IToolCommand command,
+        IReadOnlyDictionary<string, string> arguments,
+        IReadOnlySet<string>? implicitArguments,
+        out string? error)
     {
         error = null;
 
@@ -23,7 +30,16 @@ public static class CommandArgumentValidator
         foreach (var rule in rules)
         {
             var keys = new[] { rule.Name }.Concat(rule.Aliases ?? []).ToArray();
-            if (!TryGetRawValue(arguments, keys, out var rawValue, out var matchedKey))
+            var hasValue = TryGetRawValue(arguments, keys, out var rawValue, out var matchedKey);
+            if (rule.RequiresExplicitValue && (hasValue
+                ? implicitArguments?.Contains(matchedKey) == true
+                : keys.Any(arguments.ContainsKey)))
+            {
+                error = $"Argument '-{matchedKey}' requires a value.\n{command.Usage}";
+                return false;
+            }
+
+            if (!hasValue)
             {
                 if (rule.Required)
                 {

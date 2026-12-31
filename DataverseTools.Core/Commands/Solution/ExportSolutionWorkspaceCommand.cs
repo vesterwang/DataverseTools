@@ -51,14 +51,73 @@ public sealed class ExportSolutionWorkspaceCommand : IToolCommand
     }
 
     public string Name => "Export-SolutionWorkspace";
-    public string Description => "Exports and unpacks a solution from the active environment to a local backup folder.";
-    public string Usage => "Usage: Export-SolutionWorkspace -Solution <name>";
+    public string Description => "Backs up a solution from the active environment, exporting both package types for unmanaged solutions.";
+    public string Usage => "Usage: Export-SolutionWorkspace -Solution <name> [-ZipOutputFolder <folder>] [-UnpackOutputFolder <folder> [-OverwriteUnpackedFiles]]";
 
     [CommandArgument("Solution", Required = true)]
+    [CommandArgument("ZipOutputFolder", RequiresExplicitValue = true)]
+    [CommandArgument("UnpackOutputFolder", RequiresExplicitValue = true)]
+    [CommandArgument("OverwriteUnpackedFiles", ValueType = typeof(bool))]
     public async Task<int> ExecuteAsync(CommandContext context, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken)
     {
         arguments.TryGetValue<string>(out var solutionName, "Solution");
         var activeEnvironment = context.GetRequiredActiveEnvironment();
+
+        var currentDirectory = Directory.GetCurrentDirectory();
+        var solutionsFolder = Path.Combine(currentDirectory, "solutions");
+        var environmentFolder = Path.Combine(solutionsFolder, activeEnvironment.Name);
+        var hasCustomUnpackFolder = arguments.TryGetValue<string>(out var unpackOutputFolder, "UnpackOutputFolder");
+        var overwriteUnpackedFiles = arguments.TryGetValue<bool>(out var overwrite, "OverwriteUnpackedFiles") && overwrite;
+        if (overwriteUnpackedFiles && !hasCustomUnpackFolder)
+        {
+            await context.Output.WriteLineAsync("-OverwriteUnpackedFiles requires -UnpackOutputFolder.");
+            await context.Output.WriteLineAsync(Usage);
+            return 1;
+        }
+
+        string zipFolder;
+        string unpackFolder;
+        try
+        {
+            zipFolder = arguments.TryGetValue<string>(out var zipOutputFolder, "ZipOutputFolder")
+                ? Path.GetFullPath(zipOutputFolder, currentDirectory)
+                : environmentFolder;
+            unpackFolder = hasCustomUnpackFolder
+                ? Path.GetFullPath(unpackOutputFolder, currentDirectory)
+                : Path.Combine(environmentFolder, solutionName);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            await context.Output.WriteLineAsync($"Invalid output folder: {exception.Message}");
+            await context.Output.WriteLineAsync(Usage);
+            return 1;
+        }
+
+        var relativeZipFolder = Path.GetRelativePath(unpackFolder, zipFolder);
+        if (!Path.IsPathRooted(relativeZipFolder)
+            && relativeZipFolder != ".."
+            && !relativeZipFolder.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        {
+            await context.Output.WriteLineAsync("The ZIP output folder cannot be the unpack folder or a subfolder of it.");
+            await context.Output.WriteLineAsync(Usage);
+            return 1;
+        }
+
+        if (hasCustomUnpackFolder && File.Exists(unpackFolder))
+        {
+            await context.Output.WriteLineAsync($"Unpack output path is a file: {unpackFolder}");
+            await context.Output.WriteLineAsync(Usage);
+            return 1;
+        }
+
+        if (hasCustomUnpackFolder && !overwriteUnpackedFiles
+            && Directory.Exists(unpackFolder) && Directory.EnumerateFileSystemEntries(unpackFolder).Any())
+        {
+            await context.Output.WriteLineAsync($"Unpack output folder must be new or empty: {unpackFolder}");
+            await context.Output.WriteLineAsync("Use -OverwriteUnpackedFiles to replace matching export files without deleting other files.");
+            await context.Output.WriteLineAsync(Usage);
+            return 1;
+        }
 
         var connection = await context.GetOrCreateConnectionAsync(cancellationToken);
         var solution = await operations.GetSolutionAsync(connection, solutionName, cancellationToken);
@@ -71,29 +130,30 @@ public sealed class ExportSolutionWorkspaceCommand : IToolCommand
         var exportManaged = solution.IsManaged;
         var package = await operations.ExportSolutionAsync(connection, solutionName, exportManaged, cancellationToken);
         var exportedAt = DateTimeOffset.UtcNow;
-        var solutionsFolder = Path.Combine(Directory.GetCurrentDirectory(), "solutions");
-        var environmentFolder = Path.Combine(solutionsFolder, activeEnvironment.Name);
-        Directory.CreateDirectory(environmentFolder);
-        var jsConfigPath = EnsureSolutionsJsConfig(solutionsFolder);
+        Directory.CreateDirectory(zipFolder);
+        var jsConfigPath = hasCustomUnpackFolder ? null : EnsureSolutionsJsConfig(solutionsFolder);
 
         var versionToken = SanitizeVersionToken(solution.Version);
         var managedToken = exportManaged ? "managed" : "unmanaged";
-        var zipPath = Path.Combine(environmentFolder, $"{solutionName}_{versionToken}_{managedToken}.zip");
+        var zipPath = Path.Combine(zipFolder, $"{solutionName}_{versionToken}_{managedToken}.zip");
         await File.WriteAllBytesAsync(zipPath, package, cancellationToken);
+        await context.Output.WriteLineAsync($"Solution backup created: {zipPath}");
 
-        var unpackFolder = Path.Combine(environmentFolder, solutionName);
-        if (Directory.Exists(unpackFolder))
+        if (!exportManaged)
+        {
+            var managedPackage = await operations.ExportSolutionAsync(connection, solutionName, managed: true, cancellationToken);
+            var managedZipPath = Path.Combine(zipFolder, $"{solutionName}_{versionToken}_managed.zip");
+            await File.WriteAllBytesAsync(managedZipPath, managedPackage, cancellationToken);
+            await context.Output.WriteLineAsync($"Solution backup created: {managedZipPath}");
+        }
+
+        if (!hasCustomUnpackFolder && Directory.Exists(unpackFolder))
         {
             Directory.Delete(unpackFolder, recursive: true);
         }
 
-        ZipFile.ExtractToDirectory(zipPath, unpackFolder, overwriteFiles: true);
-        NormalizeArtifactNames(unpackFolder);
-        ApplyWebResourceExtensions(unpackFolder);
         var activeEnvironmentUrl = activeEnvironment.GetUrl();
         var environmentId = TryResolveEnvironmentId(activeEnvironmentUrl, connection);
-        var componentEntries = SplitCustomizationsByType(unpackFolder, environmentId, solution.SolutionId);
-        var componentCount = componentEntries.Count;
         var summary = new SolutionIndexSummary(
             activeEnvironment.Name,
             activeEnvironmentUrl ?? string.Empty,
@@ -105,16 +165,11 @@ public sealed class ExportSolutionWorkspaceCommand : IToolCommand
             solution.IsVisible,
             solution.ModifiedOn,
             exportedAt);
-        var indexPath = componentIndexWriter.Write(unpackFolder, componentEntries, summary);
-        var webResourceManifestPath = WebResourceManifestGenerator.Generate(
-            unpackFolder,
-            solution.UniqueName,
-            activeEnvironment.Name,
-            exportedAt);
+        var (workspaceJsConfigPath, indexPath, webResourceManifestPath, componentCount) = WriteWorkspace(
+            zipPath, unpackFolder, jsConfigPath, !hasCustomUnpackFolder, overwriteUnpackedFiles, environmentId, summary, cancellationToken);
 
-        await context.Output.WriteLineAsync($"Solution backup created: {zipPath}");
         await context.Output.WriteLineAsync($"Solution unpacked: {unpackFolder}");
-        await context.Output.WriteLineAsync($"JS config available: {jsConfigPath}");
+        await context.Output.WriteLineAsync($"JS config available: {workspaceJsConfigPath}");
         await context.Output.WriteLineAsync($"Web resource manifest generated: {webResourceManifestPath}");
         await context.Output.WriteLineAsync($"Customization components generated: {componentCount}");
         await context.Output.WriteLineAsync($"Component index generated: {indexPath}");
@@ -129,6 +184,91 @@ public sealed class ExportSolutionWorkspaceCommand : IToolCommand
         }
 
         return 0;
+    }
+
+    private (string JsConfigPath, string IndexPath, string ManifestPath, int ComponentCount) WriteWorkspace(
+        string zipPath,
+        string unpackFolder,
+        string? jsConfigPath,
+        bool overwriteZipEntries,
+        bool overwriteUnpackedFiles,
+        string? environmentId,
+        SolutionIndexSummary summary,
+        CancellationToken cancellationToken)
+    {
+        var destination = new DirectoryInfo(unpackFolder);
+        DirectoryInfo? stagingFolder = null;
+        if (overwriteUnpackedFiles)
+        {
+            RejectReparsePoint(destination);
+            destination.Create();
+            stagingFolder = destination.CreateSubdirectory($".dvt-export-{Guid.NewGuid():N}");
+        }
+
+        try
+        {
+            // Normalize only the new export, not unrelated files already in the destination.
+            var workspace = stagingFolder?.FullName ?? unpackFolder;
+            ZipFile.ExtractToDirectory(zipPath, workspace, overwriteFiles: overwriteZipEntries);
+            NormalizeArtifactNames(workspace);
+            ApplyWebResourceExtensions(workspace);
+            jsConfigPath ??= EnsureSolutionsJsConfig(workspace);
+            var componentEntries = SplitCustomizationsByType(workspace, environmentId, summary.SolutionId);
+            var indexPath = componentIndexWriter.Write(workspace, componentEntries, summary);
+            var manifestPath = WebResourceManifestGenerator.Generate(workspace, summary.SolutionUniqueName, summary.EnvironmentName, summary.ExportedAt);
+
+            if (stagingFolder is null)
+            {
+                return (jsConfigPath, indexPath, manifestPath, componentEntries.Count);
+            }
+
+            var destinationJsConfig = Path.Combine(unpackFolder, Path.GetFileName(jsConfigPath));
+            MergeWorkspace(stagingFolder, destination, destinationJsConfig, cancellationToken);
+            return (
+                destinationJsConfig,
+                Path.Combine(unpackFolder, Path.GetFileName(indexPath)),
+                Path.Combine(unpackFolder, Path.GetFileName(manifestPath)),
+                componentEntries.Count);
+        }
+        finally
+        {
+            stagingFolder?.Delete(recursive: true);
+        }
+    }
+
+    private static void MergeWorkspace(
+        DirectoryInfo source, DirectoryInfo destination, string destinationJsConfig, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RejectReparsePoint(destination);
+        destination.Create();
+
+        foreach (var file in source.GetFiles())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var target = new FileInfo(Path.Combine(destination.FullName, file.Name));
+            if (string.Equals(target.FullName, destinationJsConfig, StringComparison.OrdinalIgnoreCase) && target.Exists)
+            {
+                continue;
+            }
+
+            RejectReparsePoint(target);
+            file.MoveTo(target.FullName, overwrite: true);
+        }
+
+        foreach (var directory in source.EnumerateDirectories())
+        {
+            MergeWorkspace(directory, new DirectoryInfo(Path.Combine(destination.FullName, directory.Name)), destinationJsConfig, cancellationToken);
+        }
+    }
+
+    private static void RejectReparsePoint(FileSystemInfo path)
+    {
+        var attributes = path.Attributes;
+        if (attributes != (FileAttributes)(-1) && (attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new IOException($"Cannot overwrite unpacked files through a symbolic link or junction: {path.FullName}");
+        }
     }
 
     private static string EnsureSolutionsJsConfig(string solutionsFolder)
