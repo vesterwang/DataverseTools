@@ -83,7 +83,9 @@ public static class Program
 			LogCommand(logWriter, commandText);
 			using var commandCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(applicationCancellationTokenSource.Token);
 			activeCommandCancellationTokenSource = commandCancellationTokenSource;
-			var exitCode = await runtime.ExecuteAsync(commandText, commandCancellationTokenSource.Token);
+			var exitCode = args.Length == 1
+				? await runtime.ExecuteAsync(commandText, commandCancellationTokenSource.Token)
+				: await runtime.ExecuteArgumentsAsync(args, commandCancellationTokenSource.Token);
 			activeCommandCancellationTokenSource = null;
 			LogCommand(logWriter, $"Command exit code: {exitCode}");
 			Environment.Exit(exitCode);

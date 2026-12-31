@@ -110,8 +110,12 @@ public class CommandRuntimeTests
         Assert.DoesNotContain("Target environment:", output.ToString());
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ParsesQuotedArgumentValue()
+    [Theory]
+    [InlineData("\"hello world\"", "hello world")]
+    [InlineData("'a \"quoted\" value'", "a \"quoted\" value")]
+    [InlineData("'O''Brien folder'", "O'Brien folder")]
+    [InlineData("O'Brien", "O'Brien")]
+    public async Task ExecuteAsync_ParsesArgumentQuotes(string input, string expected)
     {
         var output = new StringWriter();
         string? capturedValue = null;
@@ -122,10 +126,23 @@ public class CommandRuntimeTests
             return Task.FromResult(0);
         }));
 
-        var exitCode = await runtime.ExecuteAsync("Invoke-Args -Name \"hello world\"", CancellationToken.None);
+        var exitCode = await runtime.ExecuteAsync($"Invoke-Args -Name {input}", CancellationToken.None);
 
         Assert.Equal(0, exitCode);
-        Assert.Equal("hello world", capturedValue);
+        Assert.Equal(expected, capturedValue);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UnclosedSingleQuote_ReportsErrorWithoutRunningCommand()
+    {
+        var output = new StringWriter();
+        var runtime = CreateRuntime(output: output);
+        runtime.RegisterModule(new TestCommandModule("Invoke-Args", (_, _, _) => Task.FromResult(0)));
+
+        var exitCode = await runtime.ExecuteAsync("Invoke-Args -Name 'unclosed value", CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Missing closing single quote", output.ToString());
     }
 
     [Fact]

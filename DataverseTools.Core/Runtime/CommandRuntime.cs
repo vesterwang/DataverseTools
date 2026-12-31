@@ -145,7 +145,23 @@ public sealed class CommandRuntime : IAsyncDisposable
 
     public async Task<int> ExecuteAsync(string commandLine, CancellationToken cancellationToken)
     {
-        var parseResult = Parse(commandLine);
+        if (string.IsNullOrWhiteSpace(commandLine))
+        {
+            return 0;
+        }
+
+        if (!TryTokenize(commandLine, out var tokens))
+        {
+            await context.Output.WriteLineAsync("Missing closing single quote in command line.");
+            return 1;
+        }
+
+        return await ExecuteArgumentsAsync(tokens, cancellationToken);
+    }
+
+    public async Task<int> ExecuteArgumentsAsync(IReadOnlyList<string> tokens, CancellationToken cancellationToken)
+    {
+        var parseResult = Parse(tokens);
         if (parseResult is null)
         {
             return 0;
@@ -195,7 +211,7 @@ public sealed class CommandRuntime : IAsyncDisposable
 
         try
         {
-            if (!CommandArgumentValidator.TryValidate(command, parseResult.Value.arguments, out var validationError))
+            if (!CommandArgumentValidator.TryValidate(command, parseResult.Value.arguments, parseResult.Value.implicitArguments, out var validationError))
             {
                 await context.Output.WriteLineAsync(validationError!);
                 return 1;
@@ -300,14 +316,8 @@ public sealed class CommandRuntime : IAsyncDisposable
         }
     }
 
-    private static (string commandName, Dictionary<string, string> arguments)? Parse(string commandLine)
+    private static (string commandName, Dictionary<string, string> arguments, HashSet<string>? implicitArguments)? Parse(IReadOnlyList<string> tokens)
     {
-        if (string.IsNullOrWhiteSpace(commandLine))
-        {
-            return null;
-        }
-
-        var tokens = Tokenize(commandLine);
         if (tokens.Count == 0)
         {
             return null;
@@ -315,6 +325,7 @@ public sealed class CommandRuntime : IAsyncDisposable
 
         var commandName = tokens[0];
         var arguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? implicitArguments = null;
 
         for (var tokenIndex = 1; tokenIndex < tokens.Count; tokenIndex++)
         {
@@ -330,33 +341,55 @@ public sealed class CommandRuntime : IAsyncDisposable
             {
                 value = tokens[tokenIndex + 1];
                 tokenIndex++;
+                implicitArguments?.Remove(key);
+            }
+            else
+            {
+                implicitArguments ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                implicitArguments.Add(key);
             }
 
             arguments[key] = value;
         }
 
-        return (commandName, arguments);
+        return (commandName, arguments, implicitArguments);
     }
 
-    private static List<string> Tokenize(string commandLine)
+    private static bool TryTokenize(string commandLine, out List<string> tokens)
     {
-        var result = new List<string>();
+        tokens = [];
         var current = new List<char>();
-        var inQuotes = false;
+        char? quote = null;
 
-        foreach (var character in commandLine)
+        for (var index = 0; index < commandLine.Length; index++)
         {
-            if (character == '"')
+            var character = commandLine[index];
+            if (character == quote)
             {
-                inQuotes = !inQuotes;
+                if (character == '\'' && index + 1 < commandLine.Length && commandLine[index + 1] == '\'')
+                {
+                    current.Add(character);
+                    index++;
+                }
+                else
+                {
+                    quote = null;
+                }
+
                 continue;
             }
 
-            if (char.IsWhiteSpace(character) && !inQuotes)
+            if (quote is null && (character == '"' || (character == '\'' && current.Count == 0)))
+            {
+                quote = character;
+                continue;
+            }
+
+            if (char.IsWhiteSpace(character) && quote is null)
             {
                 if (current.Count > 0)
                 {
-                    result.Add(new string(current.ToArray()));
+                    tokens.Add(new string(current.ToArray()));
                     current.Clear();
                 }
 
@@ -366,12 +399,17 @@ public sealed class CommandRuntime : IAsyncDisposable
             current.Add(character);
         }
 
-        if (current.Count > 0)
+        if (quote == '\'')
         {
-            result.Add(new string(current.ToArray()));
+            return false;
         }
 
-        return result;
+        if (current.Count > 0)
+        {
+            tokens.Add(new string(current.ToArray()));
+        }
+
+        return true;
     }
 
     public async ValueTask DisposeAsync()
